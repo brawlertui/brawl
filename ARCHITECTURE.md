@@ -15,7 +15,7 @@ A widget is a plain value that implements `bruiser::Widget`. Build it, draw it, 
 Three rules hold for every widget:
 
 1. **It paints its whole area.** Nothing older shows through. Layers are drawn back to front: a panel, then its content in `Panel::inner`.
-2. **It is cut off, not squeezed.** If part of the area is outside the buffer, the widget is laid out at full size and the outside part is missing. That way a panel and its content always agree.
+2. **It is cut off, not squeezed.** If part of the area is outside the buffer, the widget is laid out at full size and the outside part is missing. That way a panel and its content always agree. A list still scrolls by the rows that show, so its selected item is never in the missing part.
 3. **It never draws outside its area**, and an empty area draws nothing. The one exception is Bruiser's: covering half of a wide character blanks the other half.
 
 ## State

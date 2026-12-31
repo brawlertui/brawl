@@ -127,11 +127,12 @@ fn widgets_accept_an_empty_buffer() {
 #[test]
 fn widgets_replace_what_was_there() {
     let area = Rect::new(0, 0, 9, 3);
-    let widgets: [fn(Rect, &mut Buffer); 4] = [
+    let widgets: [fn(Rect, &mut Buffer); 5] = [
         |area, buf| Paragraph::new("a").render(area, buf),
         |area, buf| Panel::new().render(area, buf),
         |area, buf| List::new(&[], &mut ListState::default()).render(area, buf),
         |area, buf| Gauge::new(0.5).render(area, buf),
+        |area, buf| ProgressBar::new(0.5).render(area, buf),
     ];
     for render in widgets {
         let mut buf = Buffer::empty(9, 3);
@@ -372,6 +373,26 @@ fn list_scrolls_only_as_far_as_needed() {
 }
 
 #[test]
+fn a_list_cut_by_the_screen_keeps_its_selection_in_view() {
+    let items = items(6);
+    let mut state = ListState::new(Some(5));
+    let mut buf = Buffer::empty(5, 3);
+    buf.fill("#", RED);
+    // Ten rows tall, but only two of them are on the screen.
+    let area = Rect::new(1, 1, 4, 10);
+    let mut show = |state: &mut ListState| {
+        List::new(&items, state).render(area, &mut buf);
+        text(&buf)
+    };
+    assert_eq!(show(&mut state), ["#####", "#  i4", "#> i5"]);
+    assert_eq!(state.offset(), 4);
+    state.select(Some(2));
+    assert_eq!(show(&mut state), ["#####", "#> i2", "#  i3"]);
+    state.select(Some(4));
+    assert_eq!(show(&mut state), ["#####", "#  i3", "#> i4"]);
+}
+
+#[test]
 fn list_copes_when_its_items_change() {
     let mut state = ListState::new(Some(5));
     rows(4, 2, List::new(&items(6), &mut state));
@@ -448,6 +469,21 @@ fn gauge_label_is_centred_and_changes_style_at_the_edge() {
 fn progress_bar_uses_one_row() {
     assert_eq!(rows(4, 2, ProgressBar::new(0.5)), ["━━──", "    "]);
     assert_eq!(rows(4, 1, ProgressBar::new(1.0)), ["━━━━"]);
+}
+
+#[test]
+fn progress_bar_clears_the_rows_below_it() {
+    let mut buf = Buffer::empty(6, 4);
+    buf.fill("#", RED);
+    ProgressBar::new(0.5)
+        .unfilled_style(BLUE)
+        .render(Rect::new(1, 0, 4, 3), &mut buf);
+    assert_eq!(text(&buf), ["#━━──#", "#    #", "#    #", "######"]);
+    for y in 1..3 {
+        assert!((1..5).all(|x| style(&buf, x, y) == BLUE));
+        assert_eq!(style(&buf, 0, y), RED);
+        assert_eq!(style(&buf, 5, y), RED);
+    }
 }
 
 // Themes

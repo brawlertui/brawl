@@ -116,7 +116,7 @@ impl Widget for List<'_> {
         }
         fill(buf, area, " ", self.style);
         self.state
-            .scroll_into_view(self.items.len(), usize::from(area.height));
+            .scroll_into_view(self.items.len(), usize::from(visible.height));
 
         let marker: Vec<_> = pieces(self.marker, None).collect();
         let text_x = area.x.saturating_add(width_of(&marker));

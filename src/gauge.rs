@@ -125,11 +125,13 @@ impl ProgressBar {
 }
 
 impl Widget for ProgressBar {
-    /// Only the first row of `area` is used.
+    /// The bar is the first row of `area`. Any rows below it are left empty, in
+    /// the unfilled style.
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let (row, _) = area.split_top(1);
+        let (row, below) = area.split_top(1);
         let (filled, unfilled) = row.split_left(share(self.ratio, row.width));
         fill(buf, filled, "━", self.filled);
         fill(buf, unfilled, "─", self.unfilled);
+        fill(buf, below, " ", self.unfilled);
     }
 }

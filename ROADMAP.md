@@ -18,7 +18,7 @@ The one plan for Brawl. A box is ticked when the thing works, or the decision is
 - [x] Gauges and progress bars
 - [x] Basic themes
 - [x] Interactive showcase
-- [ ] Pin Bruiser to its `main` branch, once [Bruiser #8](https://github.com/jupitermission/bruiser/pull/8) is merged. Until then the pin is a commit from that pull request
+- [x] Bruiser pinned to a commit on its `main` branch
 
 ## Verified behaviour
 
@@ -26,7 +26,7 @@ Checked on 31 December 2026 with `rustc 1.100.1`, offline:
 
 - [x] `cargo fmt --check`
 - [x] `cargo clippy --locked --all-targets -- -D warnings`
-- [x] `cargo test --locked`: 32 tests passed, in debug and release builds
+- [x] `cargo test --locked`: 34 tests passed, in debug and release builds
 - [x] Each widget with awkward text in 720 areas: empty, tiny, huge, and partly or wholly off the screen
 - [x] The showcase in foot 1.29.0 and in a release build of Ruckus `14d5074`, on Hyprland, with scripted keys: selection, progress, all three themes, a border change, resizing, the small-window message and quitting
 - [x] No other terminal UI library in `cargo tree`

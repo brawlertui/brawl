@@ -18,7 +18,7 @@ dependencies = [
 [[package]]
 name = "bruiser"
 version = "0.1.0"
-source = "git+https://github.com/jupitermission/bruiser.git?rev=6fc8e44ebc99ad6711c79554e6a4614ecf8c4019#6fc8e44ebc99ad6711c79554e6a4614ecf8c4019"
+source = "git+https://github.com/jupitermission/bruiser.git?rev=bfa91bca8a084ae9a0fa12bc9ab6afd39daee477#bfa91bca8a084ae9a0fa12bc9ab6afd39daee477"
 dependencies = [
  "crossterm",
  "unicode-segmentation",

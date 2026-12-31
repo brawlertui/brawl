@@ -9,6 +9,7 @@
 //! - It paints the whole area it is given, so nothing older shows through. To
 //!   layer widgets, draw the one at the back first.
 //! - An area partly outside the buffer is cut off at the edge, not squeezed in.
+//!   A [`List`] still scrolls its selected item into the part that shows.
 //! - An empty area draws nothing.
 //!
 //! ```
