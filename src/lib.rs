@@ -4,6 +4,8 @@
 //! Every widget here is a plain [`bruiser::Widget`]. Build one, draw it, and
 //! let it go. The application keeps all lasting state and reads its own input.
 //!
+//! The package is named `brawlertui-brawl`. The library is `brawl`.
+//!
 //! Three rules hold for every widget:
 //!
 //! - It paints the whole area it is given, so nothing older shows through. To

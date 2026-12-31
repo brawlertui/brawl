@@ -11,7 +11,9 @@ Brawl is the independent widget, component and theme library for BrawlerTUI, wri
 - Bruiser owns the foundations: buffer, text width, geometry, style, input. If one is missing, propose it to Bruiser. Do not copy it here.
 - The application owns state and input. Widgets do not read keys.
 - Brawl must not require MoonPie, Rumble, Ruckus or Blutto.
-- Pin Bruiser to a full commit. Before merging, that commit must be on Bruiser's `main`.
+- The crates.io package is `brawlertui-brawl`. Keep the library name `brawl`, so code says `use brawl::...`.
+- Depend on the published `brawlertui-bruiser`. For unreleased Bruiser work, pin a full commit, which must be on Bruiser's `main` before merging. A Git dependency must be gone before a release.
+- `THEMES.md` holds the licence notices for the themes. It must stay in the package.
 - Do not describe Brawl as finished, or as published on crates.io.
 
 ## Rules

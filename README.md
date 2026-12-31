@@ -4,7 +4,7 @@ Widgets, components and themes for terminal apps, built on [Bruiser](https://git
 
 Each widget is small, works on its own, and draws into a Bruiser buffer. Your application keeps the state and reads the keys. Combining Brawl with other BrawlerTUI projects is optional.
 
-**Status: Phase 1.** The first widgets work. The API can still change, and nothing has been released. What comes next is in the [roadmap](ROADMAP.md).
+**Status: Phase 1.** The first widgets work. The API can still change. What comes next is in the [roadmap](ROADMAP.md).
 
 ## What works now
 
@@ -18,15 +18,24 @@ Each widget is small, works on its own, and draws into a Bruiser buffer. Your ap
 
 `Span` and `Line` hold styled text. `Theme` is a plain set of styles, and is optional. Three themes are included: the terminal's own colours, Tokyo Night and Catppuccin Latte.
 
-## Try it
+## Use it
 
+The package is named `brawlertui-brawl`. In code, the library is `brawl`. It is built on Bruiser, which your application needs as well:
+
+```toml
+[dependencies]
+brawlertui-brawl = "0.1"
+brawlertui-bruiser = "0.1"
 ```
-cargo run --example showcase
+
+```rust
+use brawl::{List, Panel, Theme};
+use bruiser::Terminal;
 ```
 
-Every widget on one screen. Up and Down choose a topic, Left and Right change the progress, `t` changes the theme, `b` changes the border, and `q` or Esc leaves.
+Both must come from crates.io. Cargo treats a copy of Bruiser from Git as a different library, and the types will not match.
 
-Brawl is not on crates.io. To use it, depend on a commit of this repository. Use the same Bruiser commit that [`Cargo.toml`](Cargo.toml) names, or the types will not match.
+A panel with a list inside:
 
 ```rust
 let panel = Panel::new().title("Drinks").theme(&theme);
@@ -35,7 +44,17 @@ frame.render_widget(panel, area);
 frame.render_widget(List::new(&items, &mut state).theme(&theme), inner);
 ```
 
-The declared minimum is Rust 1.85, but it has only been tested with Rust 1.100.1, in the foot and Ruckus terminals on Arch Linux.
+It needs Rust 1.85 or later. The tests pass with Rust 1.85.0 and 1.100.1. It has been used in the foot and Ruckus terminals on Arch Linux, and not yet in others.
+
+## Try it
+
+From a copy of this repository:
+
+```
+cargo run --example showcase
+```
+
+Every widget on one screen. Up and Down choose a topic, Left and Right change the progress, `t` changes the theme, `b` changes the border, and `q` or Esc leaves.
 
 ## BrawlerTUI
 

@@ -9,6 +9,7 @@ The one plan for Brawl. A box is ticked when the thing works, or the decision is
 - [x] Foundations belong in Bruiser and are not copied here
 - [x] Themes are optional
 - [x] Useful without any other BrawlerTUI project except Bruiser
+- [x] The crates.io package is `brawlertui-brawl`. The repository, the library name and `use brawl::...` stay as they are
 
 ## Phase 1: First widgets
 
@@ -31,7 +32,7 @@ Checked on 31 December 2026 with `rustc 1.100.1`, offline:
 - [x] The showcase in foot 1.29.0 and in a release build of Ruckus `14d5074`, on Hyprland, with scripted keys: selection, progress, all three themes, a border change, resizing, the small-window message and quitting
 - [x] No other terminal UI library in `cargo tree`
 
-Not verified yet: a compile on Rust 1.85, any other terminal, and how Japanese text looks, because the test laptop has no Japanese font. Its width and wrapping were checked.
+Not verified yet: any other terminal, and how Japanese text looks, because the test laptop has no Japanese font. Its width and wrapping were checked.
 
 ## Dependency updates
 
@@ -40,6 +41,18 @@ Not verified yet: a compile on Rust 1.85, any other terminal, and how Japanese t
 Checked with `rustc 1.100.1`: formatting, Clippy, 34 tests in debug and release builds, and the example build. In a pseudo-terminal with scripted keys, the showcase sent exactly the same output before and after: all three themes, every topic and border, progress, resizing, the small-window message and quitting. It was not looked at again in foot or Ruckus.
 
 - [x] Bruiser's address, from the `jupitermission` organisation to `brawlertui`, on 31 December 2026. The commit is the same, `6c81fdb`. An application that also names Bruiser must use the same address as Brawl, or Cargo treats them as two different libraries
+
+## Release 0.1.0
+
+The first release, as `brawlertui-brawl`, after `brawlertui-bruiser` 0.1.0. Being prepared, not published. No widget code has changed.
+
+- [x] Package name, metadata and a short list of packaged files: source, the showcase, README, licence and `THEMES.md`
+- [x] Rust 1.85.0 and 1.100.1: Clippy, 34 tests in debug and release builds, and the example build. Formatting, and documentation with no warnings, on 1.100.1
+- [x] The package builds and its tests pass against Bruiser's package files, standing in for crates.io
+- [ ] `brawlertui-bruiser` 0.1.0 is on crates.io
+- [ ] Remove the Git address from the Bruiser dependency and update `Cargo.lock`
+- [ ] `cargo publish --dry-run`. It cannot pass before Bruiser is published
+- [ ] Finn's approval to publish, then `cargo publish` and a release tag
 
 ## Later
 
