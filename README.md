@@ -1,8 +1,8 @@
 # Brawl
 
-Widgets, components and themes for terminal apps, built on [Bruiser](https://github.com/jupitermission/bruiser).
+Widgets, components and themes for terminal apps, built on [Bruiser](https://github.com/brawlertui/bruiser).
 
-Each widget is small, works on its own, and draws into a Bruiser buffer. Your application keeps the state and reads the keys. Combining Brawl with other Jupiter Mission products is optional.
+Each widget is small, works on its own, and draws into a Bruiser buffer. Your application keeps the state and reads the keys. Combining Brawl with other BrawlerTUI projects is optional.
 
 **Status: Phase 1.** The first widgets work. The API can still change, and nothing has been released. What comes next is in the [roadmap](ROADMAP.md).
 
@@ -37,9 +37,9 @@ frame.render_widget(List::new(&items, &mut state).theme(&theme), inner);
 
 The declared minimum is Rust 1.85, but it has only been tested with Rust 1.100.1, in the foot and Ruckus terminals on Arch Linux.
 
-## Brawler
+## BrawlerTUI
 
-Brawl is part of Brawler, Jupiter Mission's modular Rust toolkit.
+Brawl is part of the core toolkit of [BrawlerTUI](https://github.com/brawlertui), a terminal-focused ecosystem.
 
 | Name | Role |
 | --- | --- |

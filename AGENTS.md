@@ -5,7 +5,7 @@ GitHub is the engineering source of truth for this repository.
 
 ## This product
 
-Brawl is the independent widget, component and theme library for Jupiter Mission, written in Rust and built on Bruiser. It is part of Brawler, the modular Rust toolkit comprising Bruiser, Brawl, Rumble and Blutto.
+Brawl is the independent widget, component and theme library for BrawlerTUI, written in Rust and built on Bruiser. BrawlerTUI is a terminal-focused ecosystem, and Bruiser, Brawl, Rumble and Blutto are the toolkit at its core.
 
 - Brawl has its own implementation and API. Do not depend on, wrap, extend or fork another terminal UI framework, directly or through another crate.
 - Bruiser owns the foundations: buffer, text width, geometry, style, input. If one is missing, propose it to Bruiser. Do not copy it here.
