@@ -33,6 +33,12 @@ Checked on 31 December 2026 with `rustc 1.100.1`, offline:
 
 Not verified yet: a compile on Rust 1.85, any other terminal, and how Japanese text looks, because the test laptop has no Japanese font. Its width and wrapping were checked.
 
+## Dependency updates
+
+- [x] Bruiser `bfa91bc` to `6c81fdb`, on 31 December 2026. Bruiser now leaves out the 12 invisible characters that change text direction, so every widget does too. Its only other changes are to its tests and documentation. Brawl's own code is unchanged
+
+Checked with `rustc 1.100.1`: formatting, Clippy, 34 tests in debug and release builds, and the example build. In a pseudo-terminal with scripted keys, the showcase sent exactly the same output before and after: all three themes, every topic and border, progress, resizing, the small-window message and quitting. It was not looked at again in foot or Ruckus.
+
 ## Later
 
 Added when a real application needs them, not before.
