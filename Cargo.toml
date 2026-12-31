@@ -1,0 +1,19 @@
+[package]
+name = "brawl"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Widgets, components and themes for the Bruiser terminal UI library."
+repository = "https://github.com/jupitermission/brawl"
+license = "MIT"
+keywords = ["tui", "terminal", "ui", "widgets"]
+categories = ["command-line-interface"]
+publish = false
+
+[dependencies]
+bruiser = { git = "https://github.com/jupitermission/bruiser.git", rev = "bfa91bca8a084ae9a0fa12bc9ab6afd39daee477" }
+
+[[example]]
+name = "showcase"
+path = "examples/showcase.rs"
+test = true
