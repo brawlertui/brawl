@@ -10,18 +10,20 @@ checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 
 [[package]]
 name = "brawlertui-brawl"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brawlertui-bruiser",
 ]
 
 [[package]]
 name = "brawlertui-bruiser"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "269cf2a79ecf97b4c179cc947a3a7f5a40b05907a519ae279d8826ef666480ea"
+checksum = "68ac4c8b3d44e663986ddd6ec7074c80d1cb30b175e4eb03dcec07d5a210fc79"
 dependencies = [
  "crossterm",
+ "rustix",
+ "signal-hook",
  "unicode-segmentation",
  "unicode-width",
 ]

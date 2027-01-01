@@ -59,6 +59,32 @@ The first release, [published on crates.io](https://crates.io/crates/brawlertui-
 - [x] The [API documentation](https://docs.rs/brawlertui-brawl/0.1.0/brawl/) is on docs.rs
 - [x] Annotated tag `v0.1.0` on that commit
 
+## Data visualisation (0.1.1 slice — in review)
+
+Additive widgets built on Brawl 0.1.x with zero breaking changes to `Theme` or existing widgets, zero new dependencies, and preserved Rust 1.85.0 compatibility:
+
+- [x] Standalone `DataPalette` (`TERMINAL`, `WORKSTATION`, `TOKYO_NIGHT`, `CATPPUCCIN_LATTE`, plus arbitrary application-defined colours, consistent background overrides, and `.with_theme(&theme)` integration; `THEMES.md` updated to attribute the data palettes)
+- [x] General-purpose `TimeSeriesChart` (`ChartMode::Line`, `ChartMode::Area`, `ChartMode::Mirrored`) and `Series`, decoupled from metric collection and history storage
+- [x] Multicolour Braille single-foreground-per-cell limitation, deterministic painter's-order overlap (`last-series-wins`, bitwise-ORed dots, overlapping `Area` guidance, disjoint cell rows for even-height mirrored plots), unequal series-length semantics (with leading `None` time alignment), downsampled gap resolution, and out-of-range clipping documented and tested
+- [x] Edge-case handling: adaptive range/tick-spacing axis label precision with scientific notation, overflow-safe extreme finite normalisation without collapsing tiny non-zero ranges, long unit-label overflow guard, empty/constant/negative/missing (`None`)/non-finite (`NaN`, `±inf`) datasets, narrow/tiny areas, clipping, resizing, and `u16::MAX` off-screen areas clamped to `O(visible)`
+- [x] Colourful showcase example (`examples/charts.rs`) with improved preset contrast, headless SVG snapshot mode, and multi-run median release benchmark mode
+- [x] Headless visual references generated without opening windows (`docs/screenshots/charts-workstation.png`, `charts-tokyo-night.png`, `charts-catppuccin-latte.png`); Finn visually approved the original chart showcase on 1 January 2027, and all three references were regenerated after the review contrast and readability refinements
+
+Checked on 1 January 2027, on Arch Linux, against both `brawlertui-bruiser` 0.1.0 (minimum compatible dependency in `Cargo.toml`) and `brawlertui-bruiser` 0.1.1 (`Cargo.lock`):
+
+- `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps`
+- `cargo test --locked` (debug and release) on `rustc 1.100.1` and Rust `1.85.0`: **50 tests passed** (43 library tests including 720+ area-clipping fuzz cases and M1–M4/overflow regression tests, 2 `charts` example tests, 3 `showcase` example tests, 2 doc-tests)
+- `cargo tree --locked --depth 1`: single dependency (`brawlertui-bruiser v0.1.1`), zero new crates
+- Release rendering performance (`cargo run --locked --release --example charts -- --bench`, median of 5 runs × 200 iterations per case on ThinkPad T490s):
+  - Realistic 60 pts, 1 series, Line (80×12): **55.0 µs/frame** (min 53.4, max 62.3)
+  - Realistic 120 pts, 2 series, Area (80×12): **133.5 µs/frame** (min 132.7, max 138.2)
+  - Realistic 120 pts, 2 series, Mirrored (80×12): **117.3 µs/frame** (min 114.5, max 139.9)
+  - Dense 10,000 pts × 3 series, Line (120×30): **415.5 µs/frame** (min 410.0, max 444.8)
+  - Large 100,000 pts × 2 series, Area (200×50): **2.02 ms/frame** (min 2.01, max 2.10)
+  - Large 100,000 pts × 2 series, Mirrored (200×50): **1.87 ms/frame** (min 1.86, max 2.11)
+
+Not merged, tagged, or published; ready for Claude's targeted follow-up review and explicit approval from Finn.
+
 ## Later
 
 Added when a real application needs them, not before.

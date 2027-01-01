@@ -1,10 +1,10 @@
-# Themes
+# Themes and Data Palettes
 
-Two of Brawl's themes use colours from other projects, under the MIT licence. Brawl chooses which colour goes where, so any mistakes are ours. `Theme::TERMINAL` uses the terminal's own colours.
+Two of Brawl's built-in themes (`Theme::TOKYO_NIGHT`, `Theme::CATPPUCCIN_LATTE`) and their matching data palettes (`DataPalette::TOKYO_NIGHT`, `DataPalette::CATPPUCCIN_LATTE`) use colours from other projects, under the MIT licence. Brawl chooses which colour goes where, so any mistakes are ours. `Theme::TERMINAL` and `DataPalette::TERMINAL` use the terminal's own colours, and `DataPalette::WORKSTATION` is Brawl's own palette.
 
-The colours and licences were checked against these commits on 31 December 2026.
+The colours and licences were checked against these commits on 31 December 2026 (Tokyo Night data palette re-checked on 1 January 2027).
 
-| Theme | Source | Commit |
+| Theme / Data Palette | Source | Commit |
 | --- | --- | --- |
 | Tokyo Night | [enkia/tokyo-night-vscode-theme](https://github.com/enkia/tokyo-night-vscode-theme) | `7c0f11eaef322f293621ca7befe462214b7ea468` |
 | Catppuccin Latte | [catppuccin/palette](https://github.com/catppuccin/palette) | `07d02aa110ef9eb7e7427afca5c73ba9cf7f8ebd` |

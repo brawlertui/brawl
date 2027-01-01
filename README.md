@@ -15,8 +15,9 @@ Each widget is small, works on its own, and draws into a Bruiser buffer. Your ap
 | `List` | One item per row, with a selection that stays in view |
 | `Gauge` | A filled block with a label |
 | `ProgressBar` | A bar one row high |
+| `TimeSeriesChart` | A Braille time-series chart with line, area and mirrored modes |
 
-`Span` and `Line` hold styled text. `Theme` is a plain set of styles, and is optional. Three themes are included: the terminal's own colours, Tokyo Night and Catppuccin Latte.
+`Span` and `Line` hold styled text. `Theme` is a plain set of styles, and is optional. Three themes are included: the terminal's own colours, Tokyo Night and Catppuccin Latte. `DataPalette` holds series, axis and grid colours for data visualisations, with built-in presets (`TERMINAL`, `WORKSTATION`, `TOKYO_NIGHT`, `CATPPUCCIN_LATTE`) and custom colour support.
 
 ## Use it
 
@@ -44,7 +45,7 @@ frame.render_widget(panel, area);
 frame.render_widget(List::new(&items, &mut state).theme(&theme), inner);
 ```
 
-It needs Rust 1.85 or later. The tests pass with Rust 1.85.0 and 1.101.0. It has been used in the foot and Ruckus terminals on Arch Linux, and not yet in others.
+It needs Rust 1.85 or later. The tests pass with Rust 1.85.0 and 1.100.1. It has been used in the foot and Ruckus terminals on Arch Linux, and not yet in others.
 
 ## Try it
 
@@ -54,7 +55,13 @@ From a copy of this repository:
 cargo run --example showcase
 ```
 
-Every widget on one screen. Up and Down choose a topic, Left and Right change the progress, `t` changes the theme, `b` changes the border, and `q` or Esc leaves.
+Every Phase 1 widget on one screen. Up and Down choose a topic, Left and Right change the progress, `t` changes the theme, `b` changes the border, and `q` or Esc leaves.
+
+To see the data-visualisation charts:
+
+```
+cargo run --example charts
+```
 
 ## BrawlerTUI
 
