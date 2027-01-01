@@ -108,8 +108,8 @@ impl DataPalette {
         Self {
             series: Cow::Borrowed(&TOKYO_NIGHT_COLORS),
             background: bg,
-            axis: bg.fg(rgb(0x565f89)),
-            grid: bg.fg(rgb(0x3b4261)),
+            axis: bg.fg(rgb(0x545c7e)),
+            grid: bg.fg(rgb(0x42465d)),
             label: bg.fg(rgb(0xa9b1d6)),
         }
     };

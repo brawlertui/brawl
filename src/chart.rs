@@ -186,8 +186,14 @@ impl<'a> Series<'a> {
 ///   affect auto-scaling, are never coerced to `0.0`, and leave gaps.
 /// - Empty or all-missing datasets draw axes and chrome cleanly with an empty
 ///   plot area.
-/// - Constant datasets expand their auto-scaled Y range symmetrically around
-///   the constant value so division by zero cannot occur.
+/// - Constant datasets (`min == max`) expand their auto-scaled Y range
+///   symmetrically around the constant value so division by zero cannot occur.
+/// - Very small floating-point differences (`min < max`, including spans
+///   smaller than `f64::EPSILON` such as `1e-20..2e-20` or values differing
+///   only in the lowest `f64` digits) are treated as distinct and auto-scaled
+///   across the full plot height, with adaptive axis label precision. Pass
+///   explicit [`Self::y_bounds`] when you want a fixed scale that does not
+///   magnify tiny floating-point noise.
 /// - Negative values are supported natively in [`ChartMode::Line`] and
 ///   [`ChartMode::Area`].
 #[derive(Clone, Debug)]
@@ -1279,6 +1285,13 @@ fn text_width(s: &str) -> u16 {
     width_of(&pieces(s, None).collect::<Vec<_>>())
 }
 
+/// Maximum decimal places for fixed-point labels (`1e-3 * 1e-17 = 1e-20` covers
+/// full `f64` precision across `[1e-3, 1e6)`).
+const MAX_FIXED_DECIMALS: usize = 20;
+/// Maximum mantissa decimal places for scientific-notation labels (17
+/// significant digits total, covering full `f64` precision).
+const MAX_SCI_PREC: usize = 16;
+
 fn format_axis_labels(
     y_min: f64,
     y_max: f64,
@@ -1287,58 +1300,110 @@ fn format_axis_labels(
 ) -> (String, String, String) {
     let max_abs = y_min.abs().max(y_max.abs());
     let (top, mid, bot, tick_step) = match mode {
-        ChartMode::Mirrored => (y_max, 0.0, y_max, y_max.abs()),
+        ChartMode::Mirrored => (
+            normalize_zero(y_max),
+            0.0,
+            normalize_zero(y_max),
+            y_max.abs(),
+        ),
         ChartMode::Line | ChartMode::Area => {
             let half_min = y_min * 0.5;
             let half_max = y_max * 0.5;
-            let mid = half_min + half_max;
             let step = (half_max - half_min).abs();
-            (y_max, mid, y_min, step)
+            let mid = snap_near_zero(half_min + half_max, step);
+            (normalize_zero(y_max), mid, normalize_zero(y_min), step)
         }
     };
 
+    let mid_unit = if mode == ChartMode::Mirrored {
+        ""
+    } else {
+        unit
+    };
+
     let use_sci = max_abs >= 1e6 || (max_abs > 0.0 && max_abs < 1e-3);
-    if use_sci {
-        let sci_prec = if tick_step > 0.0 && tick_step.is_finite() && max_abs > 0.0 {
+    let (top_num, mid_num, bot_num) = if use_sci {
+        let mut prec = if tick_step > 0.0 && tick_step.is_finite() && max_abs > 0.0 {
             let max_exp = max_abs.log10().floor();
             let step_exp = tick_step.log10().floor();
-            ((max_exp - step_exp) as isize + 1).clamp(1, 6) as usize
+            let exp_diff = (max_exp - step_exp).max(0.0) as usize;
+            if exp_diff < 6 {
+                (exp_diff + 2).min(MAX_SCI_PREC)
+            } else {
+                (exp_diff + 1).min(MAX_SCI_PREC)
+            }
         } else {
             2
         };
-        let top_s = format_tick_sci(top, tick_step, sci_prec, unit);
-        let mid_unit = if mode == ChartMode::Mirrored {
-            ""
-        } else {
-            unit
-        };
-        let mid_s = format_tick_sci(mid, tick_step, sci_prec, mid_unit);
-        let bot_s = format_tick_sci(bot, tick_step, sci_prec, unit);
+        let mut top_s = format_num_sci(top, prec);
+        let mut mid_s = format_num_sci(mid, prec);
+        let mut bot_s = format_num_sci(bot, prec);
+        while prec < MAX_SCI_PREC && ticks_collide(top, mid, bot, &top_s, &mid_s, &bot_s, mode) {
+            prec += 1;
+            top_s = format_num_sci(top, prec);
+            mid_s = format_num_sci(mid, prec);
+            bot_s = format_num_sci(bot, prec);
+        }
         (top_s, mid_s, bot_s)
     } else {
-        let decimals = if tick_step >= 100.0 {
-            0
-        } else if tick_step >= 1.0 {
-            1
+        let mut decimals = if tick_step >= 1.0 {
+            2
         } else if tick_step > 0.0 {
-            ((-tick_step.log10()).floor().max(0.0) as usize + 2).min(6)
+            let step_order = (-tick_step.log10()).floor().max(0.0) as usize;
+            if step_order < 6 {
+                (step_order + 3).min(MAX_FIXED_DECIMALS)
+            } else {
+                (step_order + 1).min(MAX_FIXED_DECIMALS)
+            }
         } else {
             2
         };
-        let top_s = format_tick_fixed(top, tick_step, decimals, unit);
-        let mid_unit = if mode == ChartMode::Mirrored {
-            ""
-        } else {
-            unit
-        };
-        let mid_s = format_tick_fixed(mid, tick_step, decimals, mid_unit);
-        let bot_s = format_tick_fixed(bot, tick_step, decimals, unit);
+        let mut top_s = format_num_fixed(top, decimals);
+        let mut mid_s = format_num_fixed(mid, decimals);
+        let mut bot_s = format_num_fixed(bot, decimals);
+        while decimals < MAX_FIXED_DECIMALS
+            && ticks_collide(top, mid, bot, &top_s, &mid_s, &bot_s, mode)
+        {
+            decimals += 1;
+            top_s = format_num_fixed(top, decimals);
+            mid_s = format_num_fixed(mid, decimals);
+            bot_s = format_num_fixed(bot, decimals);
+        }
         (top_s, mid_s, bot_s)
+    };
+
+    (
+        with_unit(top_num, unit),
+        with_unit(mid_num, mid_unit),
+        with_unit(bot_num, unit),
+    )
+}
+
+fn ticks_collide(
+    top: f64,
+    mid: f64,
+    bot: f64,
+    top_s: &str,
+    mid_s: &str,
+    bot_s: &str,
+    mode: ChartMode,
+) -> bool {
+    match mode {
+        ChartMode::Mirrored => top != mid && top_s == mid_s,
+        ChartMode::Line | ChartMode::Area => {
+            (top != mid && top_s == mid_s)
+                || (mid != bot && mid_s == bot_s)
+                || (top != bot && top_s == bot_s)
+        }
     }
 }
 
+fn normalize_zero(v: f64) -> f64 {
+    if v == 0.0 { 0.0 } else { v }
+}
+
 fn snap_near_zero(v: f64, tick_step: f64) -> f64 {
-    if v == 0.0 || (tick_step > 0.0 && v.abs() < tick_step * 1e-9) {
+    if v == 0.0 || (tick_step > 0.0 && v.abs() < tick_step * 1e-12) {
         0.0
     } else {
         v
@@ -1353,43 +1418,41 @@ fn trim_decimal_zeros(s: &str) -> &str {
     }
 }
 
-fn format_tick_fixed(v: f64, tick_step: f64, decimals: usize, unit: &str) -> String {
-    let v = snap_near_zero(v, tick_step);
+fn with_unit(num: String, unit: &str) -> String {
+    if unit.is_empty() {
+        num
+    } else {
+        format!("{num}{unit}")
+    }
+}
+
+fn format_num_fixed(v: f64, decimals: usize) -> String {
+    let v = normalize_zero(v);
     let raw = format!("{v:.decimals$}");
     let mut trimmed = trim_decimal_zeros(&raw);
     if trimmed == "-0" {
         trimmed = "0";
     }
-    if unit.is_empty() {
-        trimmed.to_owned()
-    } else {
-        format!("{trimmed}{unit}")
-    }
+    trimmed.to_owned()
 }
 
-fn format_tick_sci(v: f64, tick_step: f64, prec: usize, unit: &str) -> String {
-    let v = snap_near_zero(v, tick_step);
-    let num = if v == 0.0 {
-        "0".to_owned()
-    } else {
-        let raw = format!("{v:.prec$e}");
-        if let Some((mantissa, exp)) = raw.split_once('e') {
-            let mut m = trim_decimal_zeros(mantissa);
-            if m == "-0" {
-                m = "0";
-            }
-            if m == "0" {
-                "0".to_owned()
-            } else {
-                format!("{m}e{exp}")
-            }
-        } else {
-            raw
+fn format_num_sci(v: f64, prec: usize) -> String {
+    let v = normalize_zero(v);
+    if v == 0.0 {
+        return "0".to_owned();
+    }
+    let raw = format!("{v:.prec$e}");
+    if let Some((mantissa, exp)) = raw.split_once('e') {
+        let mut m = trim_decimal_zeros(mantissa);
+        if m == "-0" {
+            m = "0";
         }
-    };
-    if unit.is_empty() {
-        num
+        if m == "0" {
+            "0".to_owned()
+        } else {
+            format!("{m}e{exp}")
+        }
     } else {
-        format!("{num}{unit}")
+        raw
     }
 }

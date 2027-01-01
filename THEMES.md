@@ -2,7 +2,7 @@
 
 Two of Brawl's built-in themes (`Theme::TOKYO_NIGHT`, `Theme::CATPPUCCIN_LATTE`) and their matching data palettes (`DataPalette::TOKYO_NIGHT`, `DataPalette::CATPPUCCIN_LATTE`) use colours from other projects, under the MIT licence. Brawl chooses which colour goes where, so any mistakes are ours. `Theme::TERMINAL` and `DataPalette::TERMINAL` use the terminal's own colours, and `DataPalette::WORKSTATION` is Brawl's own palette.
 
-The colours and licences were checked against these commits on 31 December 2026.
+The colours and licences were checked against these commits on 31 December 2026 (Tokyo Night data palette re-checked on 1 January 2027).
 
 | Theme / Data Palette | Source | Commit |
 | --- | --- | --- |

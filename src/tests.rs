@@ -585,6 +585,16 @@ fn data_palette_supports_presets_cycling_and_arbitrary_colors() {
     assert_eq!(empty.color(0), Color::Reset);
     assert_eq!(empty.color(99), Color::Reset);
 
+    // Tokyo Night axis and grid use verified Night theme colours (#545c7e, #42465d).
+    assert_eq!(
+        DataPalette::TOKYO_NIGHT.axis.fg,
+        Color::Rgb(0x54, 0x5c, 0x7e)
+    );
+    assert_eq!(
+        DataPalette::TOKYO_NIGHT.grid.fg,
+        Color::Rgb(0x42, 0x46, 0x5d)
+    );
+
     // Adopting a theme preserves series colours while matching UI chrome.
     let themed = custom.with_theme(&Theme::TOKYO_NIGHT);
     assert_eq!(themed.color(0), Color::Rgb(12, 34, 56));
@@ -842,14 +852,28 @@ fn chart_handles_narrow_areas_axes_and_clipping() {
 
 #[test]
 fn chart_downsampling_preserves_peaks_troughs_and_gaps_on_large_datasets() {
-    // 500 points into a 20-column (40-dot) plot: single high spike, deep trough,
-    // and explicit gap band.
+    // 500 points into a 20-column (40-dot) plot: each bucket spans 12 or 13
+    // samples (`start = col * 500 / 40`, `end = (col + 1) * 500 / 40`).
+    // Place peaks and troughs strictly inside buckets (away from `start`,
+    // `end - 1`, and the bucket midpoint), and also place both a peak and a
+    // trough inside the same bucket so no single-sample picker can pass.
     let mut data: Vec<Option<f64>> = vec![Some(50.0); 500];
-    data[50] = Some(100.0); // Spike in left region
+
+    // Bucket col = 4 covers indices 50..62 (cell x = 2).
+    data[53] = Some(100.0); // Interior spike (not start=50, not mid=56, not end-1=61)
+
+    // Bucket col = 10 covers indices 125..137 (cell x = 5): both peak and trough.
+    data[128] = Some(100.0);
+    data[133] = Some(0.0);
+
+    // Explicit gap band across middle buckets (cell x = 9..=11).
     for slot in &mut data[200..300] {
-        *slot = None; // Gap in middle region
+        *slot = None;
     }
-    data[425] = Some(0.0); // Trough in right region
+
+    // Bucket col = 34 covers indices 425..437 (cell x = 17).
+    data[428] = Some(0.0); // Interior trough (not start=425, not mid=431, not end-1=436)
+
     let chart = TimeSeriesChart::new(vec![Series::new(&data)])
         .mode(ChartMode::Line)
         .axes(false)
@@ -857,96 +881,185 @@ fn chart_downsampling_preserves_peaks_troughs_and_gaps_on_large_datasets() {
         .y_bounds(0.0, 100.0);
     let buf = draw(20, 4, Rect::new(0, 0, 20, 4), chart);
 
-    // Top row (y = 0) must show the spike at 100.0.
-    assert!(
-        (0..6).any(|x| braille_mask(buf.get(x, 0).unwrap().symbol()) != 0),
-        "downsampling should preserve the peak at 100.0"
+    // Interior spike in bucket col = 4 (cell x = 2) must reach top row (y = 0).
+    assert_ne!(
+        braille_mask(buf.get(2, 0).unwrap().symbol()),
+        0,
+        "downsampling should preserve interior peak at index 53 in cell x = 2"
     );
-    // Middle columns (x = 9..11) correspond to indices 225..275 (all None) -> empty.
+
+    // Same-bucket peak + trough in bucket col = 10 (cell x = 5) must reach both
+    // top row (y = 0) and bottom row (y = 3).
+    assert_ne!(
+        braille_mask(buf.get(5, 0).unwrap().symbol()),
+        0,
+        "downsampling should preserve peak in dual-extremum bucket at cell x = 5"
+    );
+    assert_ne!(
+        braille_mask(buf.get(5, 3).unwrap().symbol()),
+        0,
+        "downsampling should preserve trough in dual-extremum bucket at cell x = 5"
+    );
+
+    // Middle columns (x = 9..=11) correspond to indices 225..275 (all None) -> empty.
     for x in 9..=11 {
         for y in 0..4 {
             assert_eq!(braille_mask(buf.get(x, y).unwrap().symbol()), 0);
         }
     }
-    // Bottom row (y = 3) must show the trough at 0.0 in the right region.
-    assert!(
-        (14..20).any(|x| braille_mask(buf.get(x, 3).unwrap().symbol()) != 0),
-        "downsampling should preserve the trough at 0.0"
+
+    // Interior trough in bucket col = 34 (cell x = 17) must reach bottom row (y = 3).
+    assert_ne!(
+        braille_mask(buf.get(17, 3).unwrap().symbol()),
+        0,
+        "downsampling should preserve interior trough at index 428 in cell x = 17"
     );
+}
+
+fn extract_y_axis_labels(
+    width: u16,
+    height: u16,
+    lo: f64,
+    hi: f64,
+    unit: &str,
+) -> (String, String, String) {
+    let data = [Some(lo), Some(hi)];
+    let mut chart = TimeSeriesChart::new(vec![Series::new(&data)])
+        .mode(ChartMode::Line)
+        .y_bounds(lo, hi);
+    if !unit.is_empty() {
+        chart = chart.y_unit(unit);
+    }
+    let grid = rows(width, height, chart);
+    let label_on = |row_idx: usize| -> String {
+        grid[row_idx]
+            .split('│')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_owned()
+    };
+    (
+        label_on(0),
+        label_on(usize::from(height) / 2),
+        label_on(usize::from(height) - 1),
+    )
 }
 
 #[test]
 fn chart_axis_labels_adapt_precision_to_range_and_support_scientific_notation() {
-    // Tight high-magnitude range: top, mid, and bottom labels must stay distinct.
-    let tight = [Some(1000.0), Some(1000.25), Some(1000.5)];
-    let screen = rows(
-        30,
-        7,
-        TimeSeriesChart::new(vec![Series::new(&tight)])
-            .mode(ChartMode::Line)
-            .y_bounds(1000.0, 1000.5),
-    )
-    .join("\n");
-    assert!(screen.contains("1000.5"), "missing top label in:\n{screen}");
-    assert!(
-        screen.contains("1000.25"),
-        "missing mid label in:\n{screen}"
+    // Ordinary integer ranges stay compact without trailing ".00".
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 100.0, "%"),
+        ("100%".into(), "50%".into(), "0%".into())
     );
-    assert!(
-        screen.contains("1000│"),
-        "missing bottom label in:\n{screen}"
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 300.0, ""),
+        ("300".into(), "150".into(), "0".into())
     );
 
-    // Tiny range: must use scientific notation instead of collapsing to 0.00 or 0.
-    let tiny = [Some(1e-6), Some(1.5e-6), Some(2e-6)];
-    let screen = rows(
-        30,
-        7,
-        TimeSeriesChart::new(vec![Series::new(&tiny)])
-            .mode(ChartMode::Line)
-            .y_bounds(1e-6, 2e-6),
-    )
-    .join("\n");
-    assert!(screen.contains("2e-6"), "missing top label in:\n{screen}");
-    assert!(screen.contains("1.5e-6"), "missing mid label in:\n{screen}");
-    assert!(
-        screen.contains("1e-6"),
-        "missing bottom label in:\n{screen}"
+    // Meaningful fractional values are preserved at medium and large fixed steps.
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 200.5, ""),
+        ("200.5".into(), "100.25".into(), "0".into())
+    );
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 201.0, ""),
+        ("201".into(), "100.5".into(), "0".into())
+    );
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 2.5, ""),
+        ("2.5".into(), "1.25".into(), "0".into())
+    );
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 0.25, ""),
+        ("0.25".into(), "0.125".into(), "0".into())
     );
 
-    // Large range: must use compact scientific notation.
-    let large = [Some(0.0), Some(5e8), Some(1e9)];
-    let screen = rows(
-        30,
-        7,
-        TimeSeriesChart::new(vec![Series::new(&large)])
-            .mode(ChartMode::Line)
-            .y_bounds(0.0, 1e9),
-    )
-    .join("\n");
-    assert!(screen.contains("1e9"), "missing top label in:\n{screen}");
-    assert!(screen.contains("5e8"), "missing mid label in:\n{screen}");
-    assert!(screen.contains("0│"), "missing bottom label in:\n{screen}");
+    // Tight high-magnitude fixed range: top, mid, and bottom labels stay distinct.
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 1000.0, 1000.5, ""),
+        ("1000.5".into(), "1000.25".into(), "1000".into())
+    );
+
+    // Very small differences in fixed-point ranges (beyond 6 decimals, up to f64 precision).
+    for (lo, hi) in [
+        (1.0, 1.0 + 1e-8),
+        (1.0, 1.0 + 1e-12),
+        (1.0, 1.0 + 2.0 * f64::EPSILON),
+        (1000.0, 1000.0 + 1e-10),
+    ] {
+        let (top, mid, bot) = extract_y_axis_labels(40, 7, lo, hi, "");
+        assert!(!top.is_empty() && !mid.is_empty() && !bot.is_empty());
+        assert_ne!(top, mid, "top and mid collided for ({lo}, {hi}): {top}");
+        assert_ne!(mid, bot, "mid and bot collided for ({lo}, {hi}): {mid}");
+        assert_ne!(top, bot, "top and bot collided for ({lo}, {hi}): {top}");
+    }
+
+    // Tiny range: scientific notation instead of collapsing to 0.
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 1e-6, 2e-6, ""),
+        ("2e-6".into(), "1.5e-6".into(), "1e-6".into())
+    );
+
+    // Large range: compact scientific notation preserving fractional mantissas.
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 1e9, ""),
+        ("1e9".into(), "5e8".into(), "0".into())
+    );
+    assert_eq!(
+        extract_y_axis_labels(30, 7, 0.0, 2.5e6, ""),
+        ("2.5e6".into(), "1.25e6".into(), "0".into())
+    );
+
+    // High-precision scientific ranges (beyond 6 sig figs, up to f64 precision).
+    for (lo, hi) in [(1e9, 1e9 + 1.0), (1e9, 1e9 + 1e-5), (1e-6, 1e-6 + 1e-15)] {
+        let (top, mid, bot) = extract_y_axis_labels(40, 7, lo, hi, "");
+        assert!(!top.is_empty() && !mid.is_empty() && !bot.is_empty());
+        assert_ne!(top, mid, "top and mid collided for ({lo:e}, {hi:e}): {top}");
+        assert_ne!(mid, bot, "mid and bot collided for ({lo:e}, {hi:e}): {mid}");
+        assert_ne!(top, bot, "top and bot collided for ({lo:e}, {hi:e}): {top}");
+    }
 
     // Extreme finite range: must not overflow midpoint or labels.
-    let extreme = [Some(-1e308), Some(0.0), Some(1e308)];
-    let screen = rows(
-        34,
-        7,
-        TimeSeriesChart::new(vec![Series::new(&extreme)])
-            .mode(ChartMode::Line)
-            .y_bounds(-1e308, 1e308),
-    )
-    .join("\n");
-    assert!(screen.contains("1e308"), "missing top label in:\n{screen}");
-    assert!(
-        screen.contains("-1e308"),
-        "missing bottom label in:\n{screen}"
-    );
-    assert!(
-        !screen.contains("inf"),
-        "unexpected inf label in:\n{screen}"
-    );
+    let (top, mid, bot) = extract_y_axis_labels(34, 7, -1e308, 1e308, "");
+    assert_eq!(top, "1e308");
+    assert_eq!(mid, "0");
+    assert_eq!(bot, "-1e308");
+
+    // Longer high-precision labels degrade gracefully on narrow windows and
+    // clip cleanly without touching cells outside `area`.
+    let high_prec = [Some(1e9), Some(1e9 + 5e-6), Some(1e9 + 1e-5)];
+    for w in [4u16, 8, 14, 20] {
+        let buf = draw(
+            w,
+            6,
+            Rect::new(0, 0, w, 6),
+            TimeSeriesChart::new(vec![Series::new(&high_prec)])
+                .mode(ChartMode::Line)
+                .y_bounds(1e9, 1e9 + 1e-5),
+        );
+        assert_whole_characters(&buf);
+        assert!(
+            (0..6).any(|y| (0..w).any(|x| is_braille(buf.get(x, y).unwrap().symbol()))),
+            "narrow width {w} should still render plot when high-precision Y-axis is omitted"
+        );
+    }
+    let mut clipped = Buffer::empty(14, 5);
+    clipped.fill("#", RED);
+    TimeSeriesChart::new(vec![Series::new(&high_prec)])
+        .mode(ChartMode::Line)
+        .y_bounds(1e9, 1e9 + 1e-5)
+        .render(Rect::new(2, 1, 32, 7), &mut clipped);
+    assert_whole_characters(&clipped);
+    for y in 0..5 {
+        for x in 0..2 {
+            assert_eq!(clipped.get(x, y).unwrap().symbol(), "#");
+        }
+    }
+    for x in 0..14 {
+        assert_eq!(clipped.get(x, 0).unwrap().symbol(), "#");
+    }
 
     // Mirrored labels retain unit on top/bottom and plain 0 at centre.
     let mirrored = [Some(29.5), Some(10.0)];
@@ -967,8 +1080,89 @@ fn chart_axis_labels_adapt_precision_to_range_and_support_scientific_notation() 
 
 #[test]
 fn chart_normalises_extreme_finite_values_and_tiny_nonzero_ranges() {
-    // Extreme finite span (-1e308..1e308): y_max - y_min overflows f64, yet
-    // points must still span from bottom to top instead of collapsing to row 0.
+    // Extreme finite span (-1e308..1e308): y_max - y_min overflows f64.
+    // Test strictly intermediate constant series so values never hit the
+    // early `v <= y_min` / `v >= y_max` fast paths and MUST exercise the
+    // overflow-safe normalisation math.
+    let mid_series = [Some(0.0); 4];
+    let mid_buf = draw(
+        12,
+        6,
+        Rect::new(0, 0, 12, 6),
+        TimeSeriesChart::new(vec![Series::new(&mid_series)])
+            .mode(ChartMode::Line)
+            .axes(false)
+            .zero_line(false)
+            .y_bounds(-1e308, 1e308),
+    );
+    // 6 rows = 24 dots; 0.0 is ratio 0.5 -> dot_y ~ 11..12 (rows 2..=3).
+    assert!(
+        (2..=3).any(|y| (0..12).any(|x| braille_mask(mid_buf.get(x, y).unwrap().symbol()) != 0)),
+        "intermediate 0.0 in (-1e308..1e308) should plot in middle rows 2..=3"
+    );
+    for y in [0u16, 1, 4, 5] {
+        for x in 0..12 {
+            assert_eq!(
+                braille_mask(mid_buf.get(x, y).unwrap().symbol()),
+                0,
+                "intermediate 0.0 should not collapse to row {y}"
+            );
+        }
+    }
+
+    // Upper-quarter intermediate value (+5e307, ratio 0.75 -> dot_y ~ 6, row 1).
+    let upper_series = [Some(5e307); 4];
+    let upper_buf = draw(
+        12,
+        6,
+        Rect::new(0, 0, 12, 6),
+        TimeSeriesChart::new(vec![Series::new(&upper_series)])
+            .mode(ChartMode::Line)
+            .axes(false)
+            .zero_line(false)
+            .y_bounds(-1e308, 1e308),
+    );
+    assert!(
+        (0..12).any(|x| braille_mask(upper_buf.get(x, 1).unwrap().symbol()) != 0),
+        "intermediate +5e307 in (-1e308..1e308) should plot in row 1"
+    );
+    for y in [0u16, 3, 4, 5] {
+        for x in 0..12 {
+            assert_eq!(
+                braille_mask(upper_buf.get(x, y).unwrap().symbol()),
+                0,
+                "intermediate +5e307 should not plot in row {y}"
+            );
+        }
+    }
+
+    // Lower-quarter intermediate value (-5e307, ratio 0.25 -> dot_y ~ 17, row 4).
+    let lower_series = [Some(-5e307); 4];
+    let lower_buf = draw(
+        12,
+        6,
+        Rect::new(0, 0, 12, 6),
+        TimeSeriesChart::new(vec![Series::new(&lower_series)])
+            .mode(ChartMode::Line)
+            .axes(false)
+            .zero_line(false)
+            .y_bounds(-1e308, 1e308),
+    );
+    assert!(
+        (0..12).any(|x| braille_mask(lower_buf.get(x, 4).unwrap().symbol()) != 0),
+        "intermediate -5e307 in (-1e308..1e308) should plot in row 4"
+    );
+    for y in [0u16, 1, 2, 5] {
+        for x in 0..12 {
+            assert_eq!(
+                braille_mask(lower_buf.get(x, y).unwrap().symbol()),
+                0,
+                "intermediate -5e307 should not plot in row {y}"
+            );
+        }
+    }
+
+    // Endpoints + intermediate together still span bottom to top.
     let extreme = [Some(-1e308), Some(0.0), Some(1e308)];
     let buf = draw(
         12,
