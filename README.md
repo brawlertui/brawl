@@ -44,7 +44,7 @@ frame.render_widget(panel, area);
 frame.render_widget(List::new(&items, &mut state).theme(&theme), inner);
 ```
 
-It needs Rust 1.85 or later. The tests pass with Rust 1.85.0 and 1.100.1. It has been used in the foot and Ruckus terminals on Arch Linux, and not yet in others.
+It needs Rust 1.85 or later. The tests pass with Rust 1.85.0 and 1.101.0. It has been used in the foot and Ruckus terminals on Arch Linux, and not yet in others.
 
 ## Try it
 

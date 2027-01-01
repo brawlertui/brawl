@@ -16,8 +16,7 @@ include = ["/src/**/*.rs", "/examples/*.rs", "/README.md", "/LICENSE", "/THEMES.
 name = "brawl"
 
 [dependencies]
-# Before merging: once brawlertui-bruiser is on crates.io, remove `git` and `rev`.
-bruiser = { package = "brawlertui-bruiser", version = "0.1.0", git = "https://github.com/brawlertui/bruiser.git", rev = "cfa816b2b0b172b98547d9bf4a6ba26246c32b1e" }
+bruiser = { package = "brawlertui-bruiser", version = "0.1.0" }
 
 [[example]]
 name = "showcase"

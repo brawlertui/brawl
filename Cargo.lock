@@ -18,7 +18,8 @@ dependencies = [
 [[package]]
 name = "brawlertui-bruiser"
 version = "0.1.0"
-source = "git+https://github.com/brawlertui/bruiser.git?rev=cfa816b2b0b172b98547d9bf4a6ba26246c32b1e#cfa816b2b0b172b98547d9bf4a6ba26246c32b1e"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "269cf2a79ecf97b4c179cc947a3a7f5a40b05907a519ae279d8826ef666480ea"
 dependencies = [
  "crossterm",
  "unicode-segmentation",
