@@ -22,3 +22,8 @@ bruiser = { package = "brawlertui-bruiser", version = "0.1.0" }
 name = "showcase"
 path = "examples/showcase.rs"
 test = true
+
+[[example]]
+name = "charts"
+path = "examples/charts.rs"
+test = true

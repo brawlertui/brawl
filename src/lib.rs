@@ -35,16 +35,20 @@
 //! # }
 //! ```
 
+mod chart;
 mod draw;
 mod gauge;
 mod list;
+mod palette;
 mod panel;
 mod paragraph;
 mod text;
 mod theme;
 
+pub use chart::{ChartMode, Series, TimeSeriesChart};
 pub use gauge::{Gauge, ProgressBar};
 pub use list::{List, ListState};
+pub use palette::DataPalette;
 pub use panel::{Border, Panel};
 pub use paragraph::Paragraph;
 pub use text::{Alignment, Line, Span};

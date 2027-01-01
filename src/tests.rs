@@ -88,6 +88,19 @@ fn draw_each(text: &str, area: Rect, buf: &mut Buffer, mut check: impl FnMut(&Bu
     check(buf);
     ProgressBar::new(0.5).render(area, buf);
     check(buf);
+    let samples = [Some(1.0), None, Some(f64::NAN), Some(-2.5), Some(3.0)];
+    for mode in [ChartMode::Line, ChartMode::Area, ChartMode::Mirrored] {
+        TimeSeriesChart::new(vec![
+            Series::new(&samples).name(text),
+            Series::new(&samples)
+                .name(text)
+                .color(Color::Rgb(10, 200, 150)),
+        ])
+        .mode(mode)
+        .x_labels([text, text])
+        .render(area, buf);
+        check(buf);
+    }
 }
 
 #[test]
@@ -127,12 +140,15 @@ fn widgets_accept_an_empty_buffer() {
 #[test]
 fn widgets_replace_what_was_there() {
     let area = Rect::new(0, 0, 9, 3);
-    let widgets: [fn(Rect, &mut Buffer); 5] = [
+    let widgets: [fn(Rect, &mut Buffer); 6] = [
         |area, buf| Paragraph::new("a").render(area, buf),
         |area, buf| Panel::new().render(area, buf),
         |area, buf| List::new(&[], &mut ListState::default()).render(area, buf),
         |area, buf| Gauge::new(0.5).render(area, buf),
         |area, buf| ProgressBar::new(0.5).render(area, buf),
+        |area, buf| {
+            TimeSeriesChart::new(vec![Series::new(&[Some(1.0), Some(2.0)])]).render(area, buf)
+        },
     ];
     for render in widgets {
         let mut buf = Buffer::empty(9, 3);
@@ -519,5 +535,356 @@ fn text_styles_share_the_theme_background() {
         ] {
             assert_eq!(style.bg, t.base.bg);
         }
+    }
+}
+
+// DataPalette and TimeSeriesChart
+
+fn is_braille(sym: &str) -> bool {
+    let mut chars = sym.chars();
+    matches!(
+        (chars.next(), chars.next()),
+        (Some('\u{2800}'..='\u{28ff}'), None)
+    )
+}
+
+fn braille_mask(sym: &str) -> u8 {
+    let ch = sym.chars().next().unwrap_or(' ');
+    if ('\u{2800}'..='\u{28ff}').contains(&ch) {
+        (ch as u32 - 0x2800) as u8
+    } else {
+        0
+    }
+}
+
+#[test]
+fn data_palette_supports_presets_cycling_and_arbitrary_colors() {
+    assert_eq!(DataPalette::default(), DataPalette::TERMINAL);
+    for palette in [
+        DataPalette::TERMINAL,
+        DataPalette::WORKSTATION,
+        DataPalette::TOKYO_NIGHT,
+        DataPalette::CATPPUCCIN_LATTE,
+    ] {
+        assert!(!palette.colors().is_empty());
+        assert_eq!(palette.color(0), palette.color(palette.colors().len()));
+    }
+
+    let custom = DataPalette::new(vec![
+        Color::Rgb(12, 34, 56),
+        Color::Indexed(208),
+        Color::BrightMagenta,
+    ]);
+    assert_eq!(custom.color(0), Color::Rgb(12, 34, 56));
+    assert_eq!(custom.color(1), Color::Indexed(208));
+    assert_eq!(custom.color(2), Color::BrightMagenta);
+    assert_eq!(custom.color(3), Color::Rgb(12, 34, 56));
+
+    // Empty palette falls back cleanly without panicking.
+    let empty = DataPalette::new(Vec::new());
+    assert_eq!(empty.color(0), Color::Reset);
+    assert_eq!(empty.color(99), Color::Reset);
+
+    // Adopting a theme preserves series colours while matching UI chrome.
+    let themed = custom.with_theme(&Theme::TOKYO_NIGHT);
+    assert_eq!(themed.color(0), Color::Rgb(12, 34, 56));
+    assert_eq!(themed.background, Theme::TOKYO_NIGHT.base);
+    assert_eq!(themed.axis, Theme::TOKYO_NIGHT.border);
+    assert_eq!(themed.label, Theme::TOKYO_NIGHT.muted);
+}
+
+#[test]
+fn chart_handles_empty_constant_negative_missing_and_non_finite_data() {
+    let cases: [&[Option<f64>]; 6] = [
+        &[],
+        &[None, None, None],
+        &[Some(f64::NAN), Some(f64::INFINITY), Some(f64::NEG_INFINITY)],
+        &[Some(42.0), Some(42.0), Some(42.0), Some(42.0)],
+        &[Some(0.0), Some(0.0), Some(0.0)],
+        &[Some(-50.0), Some(-25.0), Some(-10.0), Some(-40.0)],
+    ];
+    for mode in [ChartMode::Line, ChartMode::Area, ChartMode::Mirrored] {
+        for data in cases {
+            let chart = TimeSeriesChart::new(vec![Series::new(data).name("S")])
+                .mode(mode)
+                .palette(&DataPalette::WORKSTATION)
+                .x_labels(["-60s", "0s"]);
+            let buf = draw(30, 8, Rect::new(0, 0, 30, 8), chart);
+            assert_whole_characters(&buf);
+        }
+    }
+
+    // Invalid explicit y_bounds fall back cleanly to auto-scaling.
+    for (lo, hi) in [
+        (10.0, 10.0),
+        (20.0, 10.0),
+        (f64::NAN, 10.0),
+        (0.0, f64::INFINITY),
+    ] {
+        let data = [Some(1.0), Some(5.0), Some(3.0)];
+        let chart = TimeSeriesChart::new(vec![Series::new(&data)]).y_bounds(lo, hi);
+        let buf = draw(20, 6, Rect::new(0, 0, 20, 6), chart);
+        assert!(
+            (0..6).any(|y| (0..20).any(|x| is_braille(buf.get(x, y).unwrap().symbol()))),
+            "fallback auto-scaling should still render data for bounds ({lo}, {hi})"
+        );
+    }
+}
+
+#[test]
+fn chart_leaves_visible_gaps_for_missing_and_non_finite_samples() {
+    // 10 samples over a 10-column (20-dot) plot with no axes/legend.
+    let data = [
+        Some(10.0),
+        Some(10.0),
+        Some(10.0),
+        None,
+        Some(f64::NAN),
+        Some(f64::INFINITY),
+        Some(f64::NEG_INFINITY),
+        Some(10.0),
+        Some(10.0),
+        Some(10.0),
+    ];
+    for mode in [ChartMode::Line, ChartMode::Area] {
+        let chart = TimeSeriesChart::new(vec![Series::new(&data)])
+            .mode(mode)
+            .axes(false)
+            .zero_line(false)
+            .y_bounds(0.0, 20.0);
+        let buf = draw(10, 4, Rect::new(0, 0, 10, 4), chart);
+
+        // Middle columns (x = 4, 5) correspond to the missing/non-finite run
+        // and must have zero Braille dots in any row.
+        for x in [4u16, 5u16] {
+            for y in 0..4 {
+                assert_eq!(
+                    braille_mask(buf.get(x, y).unwrap().symbol()),
+                    0,
+                    "mode {mode:?} bridged missing/non-finite gap at ({x}, {y})"
+                );
+            }
+        }
+        // Left and right segments must contain Braille dots.
+        assert!((0..4).any(|y| braille_mask(buf.get(0, y).unwrap().symbol()) != 0));
+        assert!((0..4).any(|y| braille_mask(buf.get(9, y).unwrap().symbol()) != 0));
+    }
+}
+
+#[test]
+fn chart_overlap_is_deterministic_last_series_wins_and_preserves_dots() {
+    let color_a = Color::Rgb(0, 229, 255);
+    let color_b = Color::Rgb(255, 123, 137);
+    // Series A sits at the top of row 0 (100.0); Series B sits lower in the
+    // same cell row (80.0 in a 1-row, 4-dot-tall chart with bounds 0..100).
+    let a = [Some(100.0), Some(100.0)];
+    let b = [Some(0.0), Some(0.0)];
+
+    // Draw A alone to capture its dot mask at (0, 0).
+    let only_a = draw(
+        4,
+        1,
+        Rect::new(0, 0, 4, 1),
+        TimeSeriesChart::new(vec![Series::new(&a).color(color_a)])
+            .axes(false)
+            .zero_line(false)
+            .y_bounds(0.0, 100.0),
+    );
+    let mask_a = braille_mask(only_a.get(0, 0).unwrap().symbol());
+    assert_ne!(mask_a, 0);
+
+    // Draw B alone to capture its dot mask at (0, 0).
+    let only_b = draw(
+        4,
+        1,
+        Rect::new(0, 0, 4, 1),
+        TimeSeriesChart::new(vec![Series::new(&b).color(color_b)])
+            .axes(false)
+            .zero_line(false)
+            .y_bounds(0.0, 100.0),
+    );
+    let mask_b = braille_mask(only_b.get(0, 0).unwrap().symbol());
+    assert_ne!(mask_b, 0);
+    assert_ne!(mask_a, mask_b);
+
+    // Draw A then B: cell (0, 0) must combine both dot masks AND use B's colour.
+    let both_ab = draw(
+        4,
+        1,
+        Rect::new(0, 0, 4, 1),
+        TimeSeriesChart::new(vec![
+            Series::new(&a).color(color_a),
+            Series::new(&b).color(color_b),
+        ])
+        .axes(false)
+        .zero_line(false)
+        .y_bounds(0.0, 100.0),
+    );
+    assert_eq!(
+        braille_mask(both_ab.get(0, 0).unwrap().symbol()),
+        mask_a | mask_b
+    );
+    assert_eq!(style(&both_ab, 0, 0).fg, color_b);
+
+    // Reversing order (B then A) keeps the exact same dots, but A's colour wins.
+    let both_ba = draw(
+        4,
+        1,
+        Rect::new(0, 0, 4, 1),
+        TimeSeriesChart::new(vec![
+            Series::new(&b).color(color_b),
+            Series::new(&a).color(color_a),
+        ])
+        .axes(false)
+        .zero_line(false)
+        .y_bounds(0.0, 100.0),
+    );
+    assert_eq!(
+        braille_mask(both_ba.get(0, 0).unwrap().symbol()),
+        mask_a | mask_b
+    );
+    assert_eq!(style(&both_ba, 0, 0).fg, color_a);
+}
+
+#[test]
+fn mirrored_chart_separates_upper_and_lower_series_on_even_height() {
+    let up_color = Color::Rgb(74, 222, 128);
+    let down_color = Color::Rgb(56, 189, 248);
+    let down = [Some(10.0), Some(20.0), Some(15.0), Some(20.0)];
+    let up = [Some(8.0), Some(16.0), Some(12.0), Some(18.0)];
+
+    // Height 6, no axes/legend/zero_line -> even plot height 6:
+    // rows 0..3 belong strictly to series 0 (upward), rows 3..6 to series 1 (downward).
+    let chart = TimeSeriesChart::new(vec![
+        Series::new(&down).color(up_color),
+        Series::new(&up).color(down_color),
+    ])
+    .mode(ChartMode::Mirrored)
+    .axes(false)
+    .zero_line(false);
+    let buf = draw(10, 6, Rect::new(0, 0, 10, 6), chart);
+
+    let mut upper_cells = 0;
+    for y in 0..3 {
+        for x in 0..10 {
+            if braille_mask(buf.get(x, y).unwrap().symbol()) != 0 {
+                assert_eq!(style(&buf, x, y).fg, up_color);
+                upper_cells += 1;
+            }
+        }
+    }
+    let mut lower_cells = 0;
+    for y in 3..6 {
+        for x in 0..10 {
+            if braille_mask(buf.get(x, y).unwrap().symbol()) != 0 {
+                assert_eq!(style(&buf, x, y).fg, down_color);
+                lower_cells += 1;
+            }
+        }
+    }
+    assert!(upper_cells > 0);
+    assert!(lower_cells > 0);
+}
+
+#[test]
+fn chart_handles_narrow_areas_axes_and_clipping() {
+    let data = [Some(0.0), Some(50.0), Some(100.0)];
+    // Progressive degradation on tiny areas: must not panic and must paint background.
+    for (w, h) in [(1, 1), (2, 2), (4, 3), (8, 4), (16, 6)] {
+        let chart = TimeSeriesChart::new(vec![Series::new(&data).name("CPU")])
+            .mode(ChartMode::Area)
+            .palette(&DataPalette::WORKSTATION)
+            .y_bounds(0.0, 100.0)
+            .y_unit("%")
+            .x_labels(["-60s", "0s"]);
+        let buf = draw(w, h, Rect::new(0, 0, w, h), chart);
+        assert_whole_characters(&buf);
+        for y in 0..h {
+            for x in 0..w {
+                assert_eq!(style(&buf, x, y).bg, DataPalette::WORKSTATION.background.bg);
+            }
+        }
+    }
+
+    // Full chart renders Y-axis labels, X-axis labels and legend.
+    let chart = TimeSeriesChart::new(vec![Series::new(&data).name("CPU")])
+        .mode(ChartMode::Area)
+        .y_bounds(0.0, 100.0)
+        .y_unit("%")
+        .x_labels(["-60s", "0s"]);
+    let screen = rows(30, 8, chart).join("\n");
+    assert!(screen.contains("CPU"));
+    assert!(screen.contains("100%"));
+    assert!(screen.contains("0%"));
+    assert!(screen.contains("-60s"));
+    assert!(screen.contains("0s"));
+    assert!(screen.contains('│'));
+    assert!(screen.contains('└'));
+
+    // Clipping: a chart extending beyond the buffer keeps its coordinates and
+    // leaves cells outside `area` untouched.
+    let mut buf = Buffer::empty(10, 5);
+    buf.fill("#", RED);
+    TimeSeriesChart::new(vec![Series::new(&data).name("CPU")])
+        .mode(ChartMode::Line)
+        .y_bounds(0.0, 100.0)
+        .render(Rect::new(2, 1, 25, 10), &mut buf);
+    assert_whole_characters(&buf);
+    for y in 0..5 {
+        for x in 0..2 {
+            assert_eq!(buf.get(x, y).unwrap().symbol(), "#");
+        }
+    }
+    for x in 0..10 {
+        assert_eq!(buf.get(x, 0).unwrap().symbol(), "#");
+    }
+}
+
+#[test]
+fn chart_downsampling_preserves_peaks_and_gaps_on_large_datasets() {
+    // 500 points into a 20-column (40-dot) plot: single high spike + explicit gap band.
+    let mut data: Vec<Option<f64>> = vec![Some(10.0); 500];
+    data[50] = Some(100.0); // Spike in left region
+    for slot in &mut data[200..300] {
+        *slot = None; // Gap in middle region
+    }
+    let chart = TimeSeriesChart::new(vec![Series::new(&data)])
+        .mode(ChartMode::Line)
+        .axes(false)
+        .zero_line(false)
+        .y_bounds(0.0, 100.0);
+    let buf = draw(20, 4, Rect::new(0, 0, 20, 4), chart);
+
+    // Top row (y = 0) must show the spike at 100.0.
+    assert!(
+        (0..6).any(|x| braille_mask(buf.get(x, 0).unwrap().symbol()) != 0),
+        "downsampling should preserve the peak at 100.0"
+    );
+    // Middle columns (x = 9..11) correspond to indices 225..275 (all None) -> empty.
+    for x in 9..=11 {
+        for y in 0..4 {
+            assert_eq!(braille_mask(buf.get(x, y).unwrap().symbol()), 0);
+        }
+    }
+}
+
+#[test]
+fn chart_follows_terminal_resize() {
+    let data = [Some(10.0), Some(40.0), Some(20.0), Some(80.0)];
+    let mut terminal = Terminal::test(40, 10).unwrap();
+    for (w, h) in [(40, 10), (12, 4), (3, 2), (0, 0), (1, 1), (60, 16)] {
+        terminal.backend_mut().resize(w, h);
+        terminal
+            .draw(|frame| {
+                frame.render_widget(
+                    TimeSeriesChart::new(vec![Series::new(&data).name("Load")])
+                        .mode(ChartMode::Area)
+                        .y_bounds(0.0, 100.0)
+                        .x_labels(["-60s", "0s"]),
+                    frame.area(),
+                );
+            })
+            .unwrap();
+        assert_whole_characters(terminal.backend().buffer());
     }
 }

@@ -59,6 +59,32 @@ The first release, [published on crates.io](https://crates.io/crates/brawlertui-
 - [x] The [API documentation](https://docs.rs/brawlertui-brawl/0.1.0/brawl/) is on docs.rs
 - [x] Annotated tag `v0.1.0` on that commit
 
+## Data visualisation (0.1.1 slice — in review)
+
+Additive widgets built on Brawl 0.1.x with zero breaking changes to `Theme` or existing widgets, zero new dependencies, and preserved Rust 1.85.0 compatibility:
+
+- [x] Standalone `DataPalette` (`TERMINAL`, `WORKSTATION`, `TOKYO_NIGHT`, `CATPPUCCIN_LATTE`, plus arbitrary application-defined colours and `.with_theme(&theme)` integration)
+- [x] General-purpose `TimeSeriesChart` (`ChartMode::Line`, `ChartMode::Area`, `ChartMode::Mirrored`) and `Series`, decoupled from metric collection and history storage
+- [x] Multicolour Braille single-foreground-per-cell limitation and deterministic painter's-order overlap (`last-series-wins`, bitwise-ORed dots; disjoint cell rows for even-height mirrored plots) documented and tested
+- [x] Edge-case handling: empty, constant, negative, missing (`None`) and non-finite (`NaN`, `±inf`) datasets, narrow/tiny areas, clipping, resizing, and `u16::MAX` off-screen areas clamped to `O(visible)`
+- [x] Colourful showcase example (`examples/charts.rs`) with headless SVG snapshot mode and release benchmark mode
+- [x] Headless visual references generated without opening windows (`docs/screenshots/charts-workstation.png`, `charts-tokyo-night.png`, `charts-catppuccin-latte.png`)
+
+Checked on 1 January 2027, on Arch Linux:
+
+- `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps`
+- `cargo test --locked` (debug and release) on `rustc 1.100.1` and Rust `1.85.0`: **44 tests passed** (38 library tests including 720+ area-clipping fuzz cases, 2 `charts` example tests, 3 `showcase` example tests, 1 doc-test)
+- `cargo tree --locked --depth 1`: single dependency (`brawlertui-bruiser v0.1.0`), zero new crates
+- Release rendering performance (`cargo run --release --example charts -- --bench`, 200 iterations per case on ThinkPad T490s):
+  - Realistic 60 pts, 1 series, Line (80×12): **43.5 µs/frame**
+  - Realistic 120 pts, 2 series, Area (80×12): **132.0 µs/frame**
+  - Realistic 120 pts, 2 series, Mirrored (80×12): **117.4 µs/frame**
+  - Dense 10,000 pts × 3 series, Line (120×30): **402.5 µs/frame**
+  - Large 100,000 pts × 2 series, Area (200×50): **1.96 ms/frame**
+  - Large 100,000 pts × 2 series, Mirrored (200×50): **2.03 ms/frame**
+
+Not merged, tagged, or published; awaiting independent review by Claude and explicit approval from Finn.
+
 ## Later
 
 Added when a real application needs them, not before.
