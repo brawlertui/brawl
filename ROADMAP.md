@@ -44,7 +44,7 @@ Checked with `rustc 1.100.1`: formatting, Clippy, 34 tests in debug and release 
 
 ## Release 0.1.0
 
-The first release, as `brawlertui-brawl`, after `brawlertui-bruiser` 0.1.0. Being prepared, not published. No widget code has changed.
+The first release, [published on crates.io](https://crates.io/crates/brawlertui-brawl/0.1.0) as `brawlertui-brawl` on 1 January 2027, after `brawlertui-bruiser` 0.1.0. No widget code changed for it.
 
 - [x] Package name, metadata and a short list of packaged files: source, the showcase, README, licence and `THEMES.md`
 - [x] Rust 1.85.0 and 1.100.1: Clippy, 34 tests in debug and release builds, and the example build. Formatting, and documentation with no warnings, on 1.100.1
@@ -53,7 +53,11 @@ The first release, as `brawlertui-brawl`, after `brawlertui-bruiser` 0.1.0. Bein
 - [x] The Bruiser dependency comes from crates.io, and `cargo tree` shows one Bruiser
 - [x] Checked again with the published Bruiser on Rust 1.85.0 and 1.101.0: Clippy, 34 tests in debug and release builds, and the example build. Formatting and documentation on 1.101.0
 - [x] `cargo publish --dry-run`
-- [ ] Finn's approval to publish, then `cargo publish` and a release tag
+- [x] Finn's approval, every check repeated on merged `main`, then `cargo publish` from commit `d2115b52a4d7c72b18a1bc8f0ac18f625bc132f3`
+- [x] The published package matches the commit. Its SHA-256 checksum is `3637f83aaf76addfe60ad20347aca87746f16d7faf2a4e21444897149fd73846`
+- [x] A new project using both published packages builds, and passes the showcase's 3 tests, on Rust 1.85.0 and 1.101.0
+- [x] The [API documentation](https://docs.rs/brawlertui-brawl/0.1.0/brawl/) is on docs.rs
+- [x] Annotated tag `v0.1.0` on that commit
 
 ## Later
 
