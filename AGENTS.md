@@ -14,7 +14,7 @@ Brawl is the independent widget, component and theme library for BrawlerTUI, wri
 - The crates.io package is `brawlertui-brawl`. Keep the library name `brawl`, so code says `use brawl::...`.
 - Depend on the published `brawlertui-bruiser`. For unreleased Bruiser work, pin a full commit, which must be on Bruiser's `main` before merging. A Git dependency must be gone before a release.
 - `THEMES.md` holds the licence notices for the themes. It must stay in the package.
-- Do not describe Brawl as finished, or as published on crates.io.
+- 0.1.0 is published on crates.io. Do not describe Brawl as finished.
 
 ## Rules
 
