@@ -29,6 +29,8 @@ struct Preset {
     name: &'static str,
     theme: Theme,
     palette: DataPalette,
+    channel_a: Color,
+    channel_b: Color,
 }
 
 fn presets() -> [Preset; 4] {
@@ -50,21 +52,29 @@ fn presets() -> [Preset; 4] {
             name: "Workstation",
             theme: workstation_theme,
             palette: DataPalette::WORKSTATION,
+            channel_a: Color::Rgb(255, 123, 137),
+            channel_b: Color::Rgb(250, 204, 21),
         },
         Preset {
             name: "Tokyo Night",
             theme: Theme::TOKYO_NIGHT,
             palette: DataPalette::TOKYO_NIGHT,
+            channel_a: Color::Rgb(255, 123, 137),
+            channel_b: Color::Rgb(250, 204, 21),
         },
         Preset {
             name: "Catppuccin Latte",
             theme: Theme::CATPPUCCIN_LATTE,
             palette: DataPalette::CATPPUCCIN_LATTE,
+            channel_a: Color::Rgb(210, 15, 57),
+            channel_b: Color::Rgb(166, 95, 0),
         },
         Preset {
             name: "Terminal",
             theme: Theme::TERMINAL,
             palette: DataPalette::TERMINAL,
+            channel_a: Color::Rgb(255, 123, 137),
+            channel_b: Color::Rgb(250, 204, 21),
         },
     ]
 }
@@ -217,10 +227,10 @@ impl App {
         let line_chart = TimeSeriesChart::new(vec![
             Series::new(&self.data.signal_a)
                 .name("Channel A")
-                .color(Color::Rgb(255, 123, 137)),
+                .color(preset.channel_a),
             Series::new(&self.data.signal_b)
                 .name("Channel B")
-                .color(Color::Rgb(250, 204, 21)),
+                .color(preset.channel_b),
         ])
         .mode(ChartMode::Line)
         .palette(palette)
@@ -249,10 +259,10 @@ impl App {
         let disk_chart = TimeSeriesChart::new(vec![
             Series::new(&self.data.disk_read)
                 .name("Read")
-                .color(palette.color(3)),
+                .color(palette.color(6)),
             Series::new(&self.data.disk_write)
                 .name("Write")
-                .color(palette.color(7)),
+                .color(palette.color(3)),
         ])
         .mode(ChartMode::Area)
         .palette(palette)
@@ -433,8 +443,11 @@ fn run_bench() {
         ),
     ];
 
+    let runs = 5usize;
     let iterations = 200u32;
-    println!("Brawl TimeSeriesChart benchmark ({iterations} iterations per case):");
+    println!(
+        "Brawl TimeSeriesChart benchmark (median of {runs} runs × {iterations} iterations per case):"
+    );
     for (name, points, w, h, mode, series_count) in cases {
         let data: Vec<Vec<Option<f64>>> = (0..series_count)
             .map(|s| {
@@ -467,13 +480,20 @@ fn run_bench() {
         };
         make_chart().render(area, &mut buf);
 
-        let start = Instant::now();
-        for _ in 0..iterations {
-            make_chart().render(area, &mut buf);
+        let mut samples = Vec::with_capacity(runs);
+        for _ in 0..runs {
+            let start = Instant::now();
+            for _ in 0..iterations {
+                make_chart().render(area, &mut buf);
+            }
+            let elapsed = start.elapsed();
+            samples.push(elapsed.as_secs_f64() * 1_000_000.0 / f64::from(iterations));
         }
-        let elapsed = start.elapsed();
-        let per_frame_us = elapsed.as_secs_f64() * 1_000_000.0 / f64::from(iterations);
-        println!("  {name:<36} {per_frame_us:>8.1} µs/frame");
+        samples.sort_by(|a, b| a.total_cmp(b));
+        let median = samples[runs / 2];
+        let min = samples[0];
+        let max = samples[runs - 1];
+        println!("  {name:<36} {median:>8.1} µs/frame  (min {min:.1}, max {max:.1})");
     }
 }
 
@@ -503,7 +523,9 @@ fn main() -> io::Result<()> {
         app.preset = preset_idx % app.presets.len();
         let mut terminal = Terminal::test(w, h)?;
         terminal.draw(|frame| app.draw(frame))?;
-        let svg = buffer_to_svg(terminal.backend().buffer(), "#0b0e14", "#e2e8f0");
+        let bg = color_to_hex(app.presets[app.preset].palette.background.bg, "#0b0e14");
+        let fg = color_to_hex(app.presets[app.preset].palette.background.fg, "#e2e8f0");
+        let svg = buffer_to_svg(terminal.backend().buffer(), &bg, &fg);
         fs::write(path, svg)?;
         return Ok(());
     }

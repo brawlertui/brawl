@@ -42,6 +42,11 @@ pub enum ChartMode {
 /// `Series` borrows its samples directly and holds no history buffer or metric
 /// collector. `None` and non-finite values (`NaN`, `±inf`) are treated
 /// identically as missing samples and rendered as gaps.
+///
+/// Each series is mapped independently across the full plot width according to
+/// its own slice length. To align shorter or late-starting series onto a shared
+/// timeline, pad them with leading `None` samples so all series share the same
+/// length (see [`TimeSeriesChart`]).
 #[derive(Clone, Debug)]
 pub struct Series<'a> {
     name: Cow<'a, str>,
@@ -118,10 +123,62 @@ impl<'a> Series<'a> {
 ///   geometry is erased by an overlapping series.
 /// - The cell's foreground colour is taken from the **last series that plots
 ///   at least one dot in that cell** (last-series-wins).
+/// - In [`ChartMode::Area`], filled regions also follow painter's order: a
+///   later series's fill overwrites the foreground colour of overlapping cells
+///   from earlier series while preserving their OR-ed dots. Place the larger
+///   (background) series first and smaller (foreground) series after it so
+///   both remain clearly visible.
 /// - In [`ChartMode::Mirrored`], even-height plot areas give upper and lower
 ///   series disjoint cell rows so their colours never collide; on odd-height
 ///   plot areas, only the shared centre row can contain dots from both halves,
 ///   where last-series-wins applies.
+///
+/// # Series Length & Time Alignment
+///
+/// Each series is mapped across the full horizontal plot width (`0..dot_w`)
+/// using its own `samples.len()` (a 1-sample series is placed at the right
+/// edge). Passing series of different lengths stretches each series across the
+/// full width rather than right-aligning shorter ones.
+///
+/// When plotting multiple series on a shared time axis where one series started
+/// later, pad the shorter series with leading `None` samples so every series
+/// has the same length:
+///
+/// ```
+/// use brawl::{Series, TimeSeriesChart};
+/// use bruiser::Terminal;
+///
+/// # fn main() -> std::io::Result<()> {
+/// let total = [Some(20.0), Some(30.0), Some(40.0), Some(50.0)];
+/// // Started halfway through the window: pad with leading `None` samples.
+/// let late = [None, None, Some(15.0), Some(25.0)];
+///
+/// let chart = TimeSeriesChart::new(vec![
+///     Series::new(&total).name("Total"),
+///     Series::new(&late).name("Late"),
+/// ]);
+/// let mut terminal = Terminal::test(24, 6)?;
+/// terminal.draw(|frame| frame.render_widget(chart, frame.area()))?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// # Downsampling, Gaps & Out-of-Range Clipping
+///
+/// - When `samples.len()` exceeds the plot's horizontal dot resolution
+///   (`plot.width * 2`), each dot column aggregates a contiguous bucket of
+///   samples in `O(N)` time:
+///   - In [`ChartMode::Line`], each bucket draws a vertical min–max envelope
+///     preserving both peaks and troughs. Missing (`None` or non-finite) samples
+///     at the start or end of a bucket break the connecting segment to the
+///     adjacent column, and an all-missing bucket leaves a blank column. An
+///     isolated missing sample strictly inside a bucket that also contains
+///     finite samples does not split that single dot column.
+///   - In [`ChartMode::Area`] and [`ChartMode::Mirrored`], a bucket is left
+///     blank only when every sample in that bucket is missing or non-finite.
+/// - When explicit [`Self::y_bounds`] are set, finite samples outside
+///   `[min, max]` are clamped to the top or bottom edge of the plot area so
+///   they never overflow outside the widget's bounds.
 ///
 /// # Missing, Constant, Negative and Non-Finite Data
 ///
@@ -286,13 +343,21 @@ impl<'a> TimeSeriesChart<'a> {
                         max_v = 0.0;
                     }
                 }
-                if (max_v - min_v).abs() <= f64::EPSILON {
-                    let pad = if min_v == 0.0 {
-                        1.0
+                if min_v == max_v {
+                    if min_v == 0.0 {
+                        (-1.0, 1.0)
                     } else {
-                        (min_v.abs() * 0.1).max(1.0)
-                    };
-                    (min_v - pad, max_v + pad)
+                        let pad = (min_v.abs() * 0.1).max(f64::MIN_POSITIVE);
+                        let lo = (min_v - pad).max(-f64::MAX);
+                        let hi = (max_v + pad).min(f64::MAX);
+                        if lo < hi {
+                            (lo, hi)
+                        } else if min_v > 0.0 {
+                            (0.0, min_v)
+                        } else {
+                            (min_v, 0.0)
+                        }
+                    }
                 } else {
                     (min_v, max_v)
                 }
@@ -327,22 +392,22 @@ impl Widget for TimeSeriesChart<'_> {
         // Paint the full visible area first so nothing older shows through.
         fill(buf, visible, " ", self.palette.background);
 
+        let bg = self.palette.background.bg;
+        let axis_style = Style {
+            bg,
+            ..self.palette.axis
+        };
+        let label_style = Style {
+            bg,
+            ..self.palette.label
+        };
+
         let (y_min, y_max) = self.resolve_bounds();
         let unit = self.y_unit.as_deref().unwrap_or("");
 
         // Compute Y-axis labels so we know how much horizontal space they need.
-        let (y_top_label, y_mid_label, y_bot_label) = match self.mode {
-            ChartMode::Mirrored => (
-                format_value(y_max, unit),
-                format_value(0.0, ""),
-                format_value(y_max, unit),
-            ),
-            ChartMode::Line | ChartMode::Area => (
-                format_value(y_max, unit),
-                format_value(0.5 * (y_min + y_max), unit),
-                format_value(y_min, unit),
-            ),
-        };
+        let (y_top_label, y_mid_label, y_bot_label) =
+            format_axis_labels(y_min, y_max, self.mode, unit);
         let label_cols = [
             text_width(&y_top_label),
             text_width(&y_mid_label),
@@ -378,16 +443,18 @@ impl Widget for TimeSeriesChart<'_> {
         // 3. Optional Y-axis on the left (labels + 1-col border `│`), only when
         //    at least 4 columns remain for the plot itself.
         let y_axis_width = label_cols.saturating_add(1);
-        let (y_axis_area, plot_area) =
-            if self.show_axes && remaining.height >= 2 && remaining.width >= y_axis_width + 4 {
-                let (left, right) = remaining.split_left(y_axis_width);
-                (Some(left), right)
-            } else {
-                (None, remaining)
-            };
+        let (y_axis_area, plot_area) = if self.show_axes
+            && remaining.height >= 2
+            && remaining.width.saturating_sub(4) >= y_axis_width
+        {
+            let (left, right) = remaining.split_left(y_axis_width);
+            (Some(left), right)
+        } else {
+            (None, remaining)
+        };
 
         if let Some(legend) = legend_area {
-            self.render_legend(legend, visible, buf);
+            self.render_legend(legend, visible, buf, label_style);
         }
 
         if let Some(y_axis) = y_axis_area {
@@ -398,8 +465,8 @@ impl Widget for TimeSeriesChart<'_> {
                 &y_top_label,
                 &y_mid_label,
                 &y_bot_label,
-                self.palette.axis,
-                self.palette.label,
+                axis_style,
+                label_style,
             );
         }
 
@@ -412,8 +479,8 @@ impl Widget for TimeSeriesChart<'_> {
                 visible,
                 buf,
                 &self.x_labels,
-                self.palette.axis,
-                self.palette.label,
+                axis_style,
+                label_style,
             );
         }
 
@@ -426,7 +493,7 @@ impl Widget for TimeSeriesChart<'_> {
 }
 
 impl TimeSeriesChart<'_> {
-    fn render_legend(&self, legend: Rect, visible: Rect, buf: &mut Buffer) {
+    fn render_legend(&self, legend: Rect, visible: Rect, buf: &mut Buffer, label_style: Style) {
         if legend.y < visible.y || legend.y >= visible.bottom() {
             return;
         }
@@ -453,7 +520,7 @@ impl TimeSeriesChart<'_> {
                 break;
             }
             if x >= visible.x {
-                buf.set_string_until(x, legend.y, right, " ", self.palette.label);
+                buf.set_string_until(x, legend.y, right, " ", label_style);
             }
             x = x.saturating_add(1);
 
@@ -465,7 +532,7 @@ impl TimeSeriesChart<'_> {
                 visible.x,
                 right,
                 &name_pieces,
-                self.palette.label,
+                label_style,
             );
             x = x.saturating_add(width_of(&name_pieces)).saturating_add(2);
         }
@@ -520,12 +587,19 @@ impl TimeSeriesChart<'_> {
         }
 
         // Render series in deterministic painter's order (0..N).
-        let span = y_max - y_min;
         for (idx, series) in self.series.iter().enumerate() {
             let color = self.series_color(idx);
             match self.mode {
                 ChartMode::Line => {
-                    render_line_series(&mut grid, series.samples, dot_w, dot_h, y_min, span, color);
+                    render_line_series(
+                        &mut grid,
+                        series.samples,
+                        dot_w,
+                        dot_h,
+                        y_min,
+                        y_max,
+                        color,
+                    );
                 }
                 ChartMode::Area => {
                     let baseline_v = 0.0_f64.clamp(y_min, y_max);
@@ -536,7 +610,7 @@ impl TimeSeriesChart<'_> {
                         dot_w,
                         dot_h,
                         y_min,
-                        span,
+                        y_max,
                         baseline_y,
                         color,
                     );
@@ -754,22 +828,40 @@ fn finite(sample: Option<f64>) -> Option<f64> {
 }
 
 #[inline]
-fn value_to_dot_y(v: f64, y_min: f64, y_max: f64, dot_h: usize) -> usize {
-    let span = y_max - y_min;
-    if dot_h <= 1 || !span.is_finite() || span <= 0.0 {
-        return 0;
+fn normalize_ratio(v: f64, y_min: f64, y_max: f64) -> f64 {
+    if !v.is_finite() || !y_min.is_finite() || !y_max.is_finite() || y_max <= y_min {
+        return 0.0;
     }
-    let ratio = ((v - y_min) / span).clamp(0.0, 1.0);
-    let from_bottom = (ratio * (dot_h - 1) as f64).round() as usize;
-    (dot_h - 1).saturating_sub(from_bottom)
+    if v <= y_min {
+        return 0.0;
+    }
+    if v >= y_max {
+        return 1.0;
+    }
+    let span = y_max - y_min;
+    if span.is_finite() && span > 0.0 {
+        let diff = v - y_min;
+        if diff.is_finite() {
+            return (diff / span).clamp(0.0, 1.0);
+        }
+    }
+    // Overflow-safe fallback when `y_max - y_min` or `v - y_min` overflows f64.
+    let half_min = y_min * 0.5;
+    let half_max = y_max * 0.5;
+    let half_span = half_max - half_min;
+    if half_span.is_finite() && half_span > 0.0 {
+        ((v * 0.5 - half_min) / half_span).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 #[inline]
-fn value_to_dot_y_span(v: f64, y_min: f64, span: f64, dot_h: usize) -> usize {
-    if dot_h <= 1 || !span.is_finite() || span <= 0.0 {
+fn value_to_dot_y(v: f64, y_min: f64, y_max: f64, dot_h: usize) -> usize {
+    if dot_h <= 1 {
         return 0;
     }
-    let ratio = ((v - y_min) / span).clamp(0.0, 1.0);
+    let ratio = normalize_ratio(v, y_min, y_max);
     let from_bottom = (ratio * (dot_h - 1) as f64).round() as usize;
     (dot_h - 1).saturating_sub(from_bottom)
 }
@@ -819,7 +911,7 @@ fn render_line_series(
     dot_w: usize,
     dot_h: usize,
     y_min: f64,
-    span: f64,
+    y_max: f64,
     color: Color,
 ) {
     let n = samples.len();
@@ -838,7 +930,7 @@ fn render_line_series(
             } else {
                 (i * (dot_w - 1)) / (n - 1)
             };
-            let y = value_to_dot_y_span(v, y_min, span, dot_h);
+            let y = value_to_dot_y(v, y_min, y_max, dot_h);
             if let Some((px, py)) = prev {
                 grid.draw_segment(px, py, x, y, color);
             } else {
@@ -885,10 +977,10 @@ fn render_line_series(
             }
 
             if let (Some(fv), Some(lv)) = (first_v, last_v) {
-                let y_top = value_to_dot_y_span(max_v, y_min, span, dot_h);
-                let y_bot = value_to_dot_y_span(min_v, y_min, span, dot_h);
-                let y_first = value_to_dot_y_span(fv, y_min, span, dot_h);
-                let y_last = value_to_dot_y_span(lv, y_min, span, dot_h);
+                let y_top = value_to_dot_y(max_v, y_min, y_max, dot_h);
+                let y_bot = value_to_dot_y(min_v, y_min, y_max, dot_h);
+                let y_first = value_to_dot_y(fv, y_min, y_max, dot_h);
+                let y_last = value_to_dot_y(lv, y_min, y_max, dot_h);
 
                 if !saw_gap_before_first {
                     if let Some((px, py)) = prev_end {
@@ -915,7 +1007,7 @@ fn render_area_series(
     dot_w: usize,
     dot_h: usize,
     y_min: f64,
-    span: f64,
+    y_max: f64,
     baseline_y: usize,
     color: Color,
 ) {
@@ -935,7 +1027,7 @@ fn render_area_series(
             } else {
                 (i * (dot_w - 1)) / (n - 1)
             };
-            let y = value_to_dot_y_span(v, y_min, span, dot_h);
+            let y = value_to_dot_y(v, y_min, y_max, dot_h);
             if let Some((px, py)) = prev {
                 if x > px {
                     let dx = (x - px) as f64;
@@ -977,11 +1069,11 @@ fn render_area_series(
                 continue;
             }
             if let Some(v) = best_pos {
-                let y = value_to_dot_y_span(v, y_min, span, dot_h);
+                let y = value_to_dot_y(v, y_min, y_max, dot_h);
                 grid.draw_vline(col, y, baseline_y, color);
             }
             if let Some(v) = best_neg {
-                let y = value_to_dot_y_span(v, y_min, span, dot_h);
+                let y = value_to_dot_y(v, y_min, y_max, dot_h);
                 grid.draw_vline(col, y, baseline_y, color);
             }
         }
@@ -1187,15 +1279,113 @@ fn text_width(s: &str) -> u16 {
     width_of(&pieces(s, None).collect::<Vec<_>>())
 }
 
-fn format_value(v: f64, unit: &str) -> String {
-    let v = if v.abs() < 1e-9 { 0.0 } else { v };
-    let abs = v.abs();
-    let num = if abs >= 100.0 || (v.fract().abs() < 1e-6) {
-        format!("{v:.0}")
-    } else if abs >= 10.0 {
-        format!("{v:.1}")
+fn format_axis_labels(
+    y_min: f64,
+    y_max: f64,
+    mode: ChartMode,
+    unit: &str,
+) -> (String, String, String) {
+    let max_abs = y_min.abs().max(y_max.abs());
+    let (top, mid, bot, tick_step) = match mode {
+        ChartMode::Mirrored => (y_max, 0.0, y_max, y_max.abs()),
+        ChartMode::Line | ChartMode::Area => {
+            let half_min = y_min * 0.5;
+            let half_max = y_max * 0.5;
+            let mid = half_min + half_max;
+            let step = (half_max - half_min).abs();
+            (y_max, mid, y_min, step)
+        }
+    };
+
+    let use_sci = max_abs >= 1e6 || (max_abs > 0.0 && max_abs < 1e-3);
+    if use_sci {
+        let sci_prec = if tick_step > 0.0 && tick_step.is_finite() && max_abs > 0.0 {
+            let max_exp = max_abs.log10().floor();
+            let step_exp = tick_step.log10().floor();
+            ((max_exp - step_exp) as isize + 1).clamp(1, 6) as usize
+        } else {
+            2
+        };
+        let top_s = format_tick_sci(top, tick_step, sci_prec, unit);
+        let mid_unit = if mode == ChartMode::Mirrored {
+            ""
+        } else {
+            unit
+        };
+        let mid_s = format_tick_sci(mid, tick_step, sci_prec, mid_unit);
+        let bot_s = format_tick_sci(bot, tick_step, sci_prec, unit);
+        (top_s, mid_s, bot_s)
     } else {
-        format!("{v:.2}")
+        let decimals = if tick_step >= 100.0 {
+            0
+        } else if tick_step >= 1.0 {
+            1
+        } else if tick_step > 0.0 {
+            ((-tick_step.log10()).floor().max(0.0) as usize + 2).min(6)
+        } else {
+            2
+        };
+        let top_s = format_tick_fixed(top, tick_step, decimals, unit);
+        let mid_unit = if mode == ChartMode::Mirrored {
+            ""
+        } else {
+            unit
+        };
+        let mid_s = format_tick_fixed(mid, tick_step, decimals, mid_unit);
+        let bot_s = format_tick_fixed(bot, tick_step, decimals, unit);
+        (top_s, mid_s, bot_s)
+    }
+}
+
+fn snap_near_zero(v: f64, tick_step: f64) -> f64 {
+    if v == 0.0 || (tick_step > 0.0 && v.abs() < tick_step * 1e-9) {
+        0.0
+    } else {
+        v
+    }
+}
+
+fn trim_decimal_zeros(s: &str) -> &str {
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        s
+    }
+}
+
+fn format_tick_fixed(v: f64, tick_step: f64, decimals: usize, unit: &str) -> String {
+    let v = snap_near_zero(v, tick_step);
+    let raw = format!("{v:.decimals$}");
+    let mut trimmed = trim_decimal_zeros(&raw);
+    if trimmed == "-0" {
+        trimmed = "0";
+    }
+    if unit.is_empty() {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}{unit}")
+    }
+}
+
+fn format_tick_sci(v: f64, tick_step: f64, prec: usize, unit: &str) -> String {
+    let v = snap_near_zero(v, tick_step);
+    let num = if v == 0.0 {
+        "0".to_owned()
+    } else {
+        let raw = format!("{v:.prec$e}");
+        if let Some((mantissa, exp)) = raw.split_once('e') {
+            let mut m = trim_decimal_zeros(mantissa);
+            if m == "-0" {
+                m = "0";
+            }
+            if m == "0" {
+                "0".to_owned()
+            } else {
+                format!("{m}e{exp}")
+            }
+        } else {
+            raw
+        }
     };
     if unit.is_empty() {
         num

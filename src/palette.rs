@@ -85,7 +85,7 @@ impl DataPalette {
         background: Style::new(),
         axis: Style::new().fg(Color::BrightBlack),
         grid: Style::new().fg(Color::BrightBlack),
-        label: Style::new().fg(Color::BrightBlack),
+        label: Style::new(),
     };
 
     /// A vivid true-colour palette on a dark canvas, suited to dense telemetry
@@ -95,9 +95,9 @@ impl DataPalette {
         Self {
             series: Cow::Borrowed(&WORKSTATION_COLORS),
             background: bg,
-            axis: bg.fg(rgb(0x475569)),
-            grid: bg.fg(rgb(0x283244)),
-            label: bg.fg(rgb(0x94a3b8)),
+            axis: bg.fg(rgb(0x64748b)),
+            grid: bg.fg(rgb(0x334155)),
+            label: bg.fg(rgb(0xcbd5e1)),
         }
     };
 
@@ -108,9 +108,9 @@ impl DataPalette {
         Self {
             series: Cow::Borrowed(&TOKYO_NIGHT_COLORS),
             background: bg,
-            axis: bg.fg(rgb(0x363b54)),
-            grid: bg.fg(rgb(0x292e42)),
-            label: bg.fg(rgb(0x9aa5ce)),
+            axis: bg.fg(rgb(0x565f89)),
+            grid: bg.fg(rgb(0x3b4261)),
+            label: bg.fg(rgb(0xa9b1d6)),
         }
     };
 
@@ -121,9 +121,9 @@ impl DataPalette {
         Self {
             series: Cow::Borrowed(&CATPPUCCIN_LATTE_COLORS),
             background: bg,
-            axis: bg.fg(rgb(0xbcc0cc)),
-            grid: bg.fg(rgb(0xdce0e8)),
-            label: bg.fg(rgb(0x5c5f77)),
+            axis: bg.fg(rgb(0x8c8fa1)),
+            grid: bg.fg(rgb(0xbcc0cc)),
+            label: bg.fg(rgb(0x4c4f69)),
         }
     };
 
@@ -154,9 +154,13 @@ impl DataPalette {
         self
     }
 
-    /// Set the chart background style.
+    /// Set the chart background style, updating axis, grid and label
+    /// backgrounds to match so the chart has a uniform background.
     pub fn background(mut self, style: Style) -> Self {
         self.background = style;
+        self.axis.bg = style.bg;
+        self.grid.bg = style.bg;
+        self.label.bg = style.bg;
         self
     }
 

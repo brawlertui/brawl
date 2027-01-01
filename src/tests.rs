@@ -841,13 +841,15 @@ fn chart_handles_narrow_areas_axes_and_clipping() {
 }
 
 #[test]
-fn chart_downsampling_preserves_peaks_and_gaps_on_large_datasets() {
-    // 500 points into a 20-column (40-dot) plot: single high spike + explicit gap band.
-    let mut data: Vec<Option<f64>> = vec![Some(10.0); 500];
+fn chart_downsampling_preserves_peaks_troughs_and_gaps_on_large_datasets() {
+    // 500 points into a 20-column (40-dot) plot: single high spike, deep trough,
+    // and explicit gap band.
+    let mut data: Vec<Option<f64>> = vec![Some(50.0); 500];
     data[50] = Some(100.0); // Spike in left region
     for slot in &mut data[200..300] {
         *slot = None; // Gap in middle region
     }
+    data[425] = Some(0.0); // Trough in right region
     let chart = TimeSeriesChart::new(vec![Series::new(&data)])
         .mode(ChartMode::Line)
         .axes(false)
@@ -865,6 +867,318 @@ fn chart_downsampling_preserves_peaks_and_gaps_on_large_datasets() {
         for y in 0..4 {
             assert_eq!(braille_mask(buf.get(x, y).unwrap().symbol()), 0);
         }
+    }
+    // Bottom row (y = 3) must show the trough at 0.0 in the right region.
+    assert!(
+        (14..20).any(|x| braille_mask(buf.get(x, 3).unwrap().symbol()) != 0),
+        "downsampling should preserve the trough at 0.0"
+    );
+}
+
+#[test]
+fn chart_axis_labels_adapt_precision_to_range_and_support_scientific_notation() {
+    // Tight high-magnitude range: top, mid, and bottom labels must stay distinct.
+    let tight = [Some(1000.0), Some(1000.25), Some(1000.5)];
+    let screen = rows(
+        30,
+        7,
+        TimeSeriesChart::new(vec![Series::new(&tight)])
+            .mode(ChartMode::Line)
+            .y_bounds(1000.0, 1000.5),
+    )
+    .join("\n");
+    assert!(screen.contains("1000.5"), "missing top label in:\n{screen}");
+    assert!(
+        screen.contains("1000.25"),
+        "missing mid label in:\n{screen}"
+    );
+    assert!(
+        screen.contains("1000│"),
+        "missing bottom label in:\n{screen}"
+    );
+
+    // Tiny range: must use scientific notation instead of collapsing to 0.00 or 0.
+    let tiny = [Some(1e-6), Some(1.5e-6), Some(2e-6)];
+    let screen = rows(
+        30,
+        7,
+        TimeSeriesChart::new(vec![Series::new(&tiny)])
+            .mode(ChartMode::Line)
+            .y_bounds(1e-6, 2e-6),
+    )
+    .join("\n");
+    assert!(screen.contains("2e-6"), "missing top label in:\n{screen}");
+    assert!(screen.contains("1.5e-6"), "missing mid label in:\n{screen}");
+    assert!(
+        screen.contains("1e-6"),
+        "missing bottom label in:\n{screen}"
+    );
+
+    // Large range: must use compact scientific notation.
+    let large = [Some(0.0), Some(5e8), Some(1e9)];
+    let screen = rows(
+        30,
+        7,
+        TimeSeriesChart::new(vec![Series::new(&large)])
+            .mode(ChartMode::Line)
+            .y_bounds(0.0, 1e9),
+    )
+    .join("\n");
+    assert!(screen.contains("1e9"), "missing top label in:\n{screen}");
+    assert!(screen.contains("5e8"), "missing mid label in:\n{screen}");
+    assert!(screen.contains("0│"), "missing bottom label in:\n{screen}");
+
+    // Extreme finite range: must not overflow midpoint or labels.
+    let extreme = [Some(-1e308), Some(0.0), Some(1e308)];
+    let screen = rows(
+        34,
+        7,
+        TimeSeriesChart::new(vec![Series::new(&extreme)])
+            .mode(ChartMode::Line)
+            .y_bounds(-1e308, 1e308),
+    )
+    .join("\n");
+    assert!(screen.contains("1e308"), "missing top label in:\n{screen}");
+    assert!(
+        screen.contains("-1e308"),
+        "missing bottom label in:\n{screen}"
+    );
+    assert!(
+        !screen.contains("inf"),
+        "unexpected inf label in:\n{screen}"
+    );
+
+    // Mirrored labels retain unit on top/bottom and plain 0 at centre.
+    let mirrored = [Some(29.5), Some(10.0)];
+    let screen = rows(
+        30,
+        7,
+        TimeSeriesChart::new(vec![Series::new(&mirrored)])
+            .mode(ChartMode::Mirrored)
+            .y_unit("M"),
+    )
+    .join("\n");
+    assert!(
+        screen.contains("29.5M"),
+        "missing mirrored max in:\n{screen}"
+    );
+    assert!(screen.contains("0│"), "missing mirrored zero in:\n{screen}");
+}
+
+#[test]
+fn chart_normalises_extreme_finite_values_and_tiny_nonzero_ranges() {
+    // Extreme finite span (-1e308..1e308): y_max - y_min overflows f64, yet
+    // points must still span from bottom to top instead of collapsing to row 0.
+    let extreme = [Some(-1e308), Some(0.0), Some(1e308)];
+    let buf = draw(
+        12,
+        6,
+        Rect::new(0, 0, 12, 6),
+        TimeSeriesChart::new(vec![Series::new(&extreme)])
+            .mode(ChartMode::Line)
+            .axes(false)
+            .zero_line(false),
+    );
+    assert!(
+        (0..12).any(|x| braille_mask(buf.get(x, 0).unwrap().symbol()) != 0),
+        "extreme max should reach top row"
+    );
+    assert!(
+        (0..12).any(|x| braille_mask(buf.get(x, 5).unwrap().symbol()) != 0),
+        "extreme min should reach bottom row"
+    );
+
+    // Tiny non-zero range (1e-20..2e-20): smaller than f64::EPSILON, but NOT
+    // constant; must auto-scale across the full height.
+    let tiny = [Some(1e-20), Some(1.5e-20), Some(2e-20)];
+    let buf = draw(
+        12,
+        6,
+        Rect::new(0, 0, 12, 6),
+        TimeSeriesChart::new(vec![Series::new(&tiny)])
+            .mode(ChartMode::Line)
+            .axes(false)
+            .zero_line(false),
+    );
+    assert!(
+        (0..12).any(|x| braille_mask(buf.get(x, 0).unwrap().symbol()) != 0),
+        "tiny range max should reach top row"
+    );
+    assert!(
+        (0..12).any(|x| braille_mask(buf.get(x, 5).unwrap().symbol()) != 0),
+        "tiny range min should reach bottom row"
+    );
+
+    // Constant extreme finite values must not overflow bounds to infinity.
+    for constant in [f64::MAX, -f64::MAX, f64::MIN_POSITIVE, -f64::MIN_POSITIVE] {
+        let data = [Some(constant), Some(constant), Some(constant)];
+        let screen = rows(
+            32,
+            7,
+            TimeSeriesChart::new(vec![Series::new(&data)]).mode(ChartMode::Line),
+        )
+        .join("\n");
+        assert!(
+            !screen.contains("inf") && !screen.contains("NaN"),
+            "constant extreme {constant:e} produced non-finite label:\n{screen}"
+        );
+    }
+}
+
+#[test]
+fn chart_background_change_stays_consistent_everywhere() {
+    let custom_bg = Color::Rgb(18, 24, 38);
+    let data = [Some(-10.0), Some(0.0), Some(15.0), Some(5.0)];
+
+    // Both builder `.background(...)` and direct field mutation must keep every
+    // cell's background consistent across legend, Y-axis, X-axis, and plot.
+    let via_builder = DataPalette::WORKSTATION.background(Style::new().bg(custom_bg));
+    let mut via_field = DataPalette::WORKSTATION;
+    via_field.background = Style::new().bg(custom_bg);
+
+    for palette in [via_builder, via_field] {
+        let chart = TimeSeriesChart::new(vec![Series::new(&data).name("Signal")])
+            .mode(ChartMode::Line)
+            .palette(&palette)
+            .y_unit("dB")
+            .x_labels(["-60s", "0s"]);
+        let buf = draw(30, 8, Rect::new(0, 0, 30, 8), chart);
+        for y in 0..8 {
+            for x in 0..30 {
+                assert_eq!(
+                    style(&buf, x, y).bg,
+                    custom_bg,
+                    "inconsistent background at ({x}, {y}) symbol {:?}",
+                    buf.get(x, y).unwrap().symbol()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn chart_handles_mixed_series_lengths_and_leading_none_time_alignment() {
+    // Mixed lengths render cleanly without panicking; each series stretches to
+    // the full width based on its own length.
+    let long = [Some(10.0), Some(40.0), Some(20.0), Some(80.0), Some(60.0)];
+    let short = [Some(90.0), Some(30.0)];
+    for mode in [ChartMode::Line, ChartMode::Area, ChartMode::Mirrored] {
+        let buf = draw(
+            20,
+            6,
+            Rect::new(0, 0, 20, 6),
+            TimeSeriesChart::new(vec![
+                Series::new(&long).name("Long"),
+                Series::new(&short).name("Short"),
+            ])
+            .mode(mode),
+        );
+        assert_whole_characters(&buf);
+    }
+
+    // Time alignment via leading `None` samples: a late-starting series padded
+    // with leading `None`s leaves the left half empty and aligns on the right.
+    let full = [
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+        Some(20.0),
+    ];
+    let late_aligned = [
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(80.0),
+        Some(80.0),
+        Some(80.0),
+        Some(80.0),
+    ];
+    let color_full = Color::Rgb(0, 229, 255);
+    let color_late = Color::Rgb(255, 123, 137);
+
+    for mode in [ChartMode::Line, ChartMode::Area] {
+        // Rendered alone: left columns (x = 0..5) must have zero Braille dots,
+        // while right columns (x = 7..10) must be populated.
+        let alone = draw(
+            10,
+            4,
+            Rect::new(0, 0, 10, 4),
+            TimeSeriesChart::new(vec![Series::new(&late_aligned).color(color_late)])
+                .mode(mode)
+                .axes(false)
+                .zero_line(false)
+                .y_bounds(0.0, 100.0),
+        );
+        for x in 0..5 {
+            for y in 0..4 {
+                assert_eq!(
+                    braille_mask(alone.get(x, y).unwrap().symbol()),
+                    0,
+                    "mode {mode:?}: leading None region should be empty at ({x}, {y})"
+                );
+            }
+        }
+        assert!(
+            (7..10).any(|x| (0..4).any(|y| braille_mask(alone.get(x, y).unwrap().symbol()) != 0)),
+            "mode {mode:?}: right-aligned samples should be plotted"
+        );
+
+        // Rendered together with `full`: left side shows only `color_full`,
+        // right side shows `color_late` on its top row.
+        let combined = draw(
+            10,
+            4,
+            Rect::new(0, 0, 10, 4),
+            TimeSeriesChart::new(vec![
+                Series::new(&full).color(color_full),
+                Series::new(&late_aligned).color(color_late),
+            ])
+            .mode(mode)
+            .axes(false)
+            .zero_line(false)
+            .y_bounds(0.0, 100.0),
+        );
+        for x in 0..5 {
+            for y in 0..4 {
+                if braille_mask(combined.get(x, y).unwrap().symbol()) != 0 {
+                    assert_eq!(style(&combined, x, y).fg, color_full);
+                }
+            }
+        }
+        assert!(
+            (7..10).any(|x| (0..2).any(|y| {
+                braille_mask(combined.get(x, y).unwrap().symbol()) != 0
+                    && style(&combined, x, y).fg == color_late
+            })),
+            "mode {mode:?}: aligned late series should appear on the right"
+        );
+    }
+}
+
+#[test]
+fn chart_handles_excessively_long_unit_labels_without_overflow() {
+    let huge_unit = "x".repeat(70_000);
+    let data = [Some(10.0), Some(50.0), Some(90.0)];
+    for mode in [ChartMode::Line, ChartMode::Area, ChartMode::Mirrored] {
+        let chart = TimeSeriesChart::new(vec![Series::new(&data).name("CPU")])
+            .mode(mode)
+            .y_unit(huge_unit.as_str());
+        let buf = draw(30, 8, Rect::new(0, 0, 30, 8), chart);
+        assert_whole_characters(&buf);
+        // Plot should still render even when the Y-axis is omitted due to width.
+        assert!(
+            (0..8).any(|y| (0..30).any(|x| is_braille(buf.get(x, y).unwrap().symbol()))),
+            "mode {mode:?}: plot should still render with an excessively long unit label"
+        );
     }
 }
 
