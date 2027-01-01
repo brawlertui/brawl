@@ -1,5 +1,5 @@
 [package]
-name = "brawl"
+name = "brawlertui-brawl"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
@@ -8,10 +8,15 @@ repository = "https://github.com/brawlertui/brawl"
 license = "MIT"
 keywords = ["tui", "terminal", "ui", "widgets"]
 categories = ["command-line-interface"]
-publish = false
+publish = ["crates-io"]
+include = ["/src/**/*.rs", "/examples/*.rs", "/README.md", "/LICENSE", "/THEMES.md"]
+
+# The package has the BrawlerTUI prefix. Code still says `use brawl::...`.
+[lib]
+name = "brawl"
 
 [dependencies]
-bruiser = { git = "https://github.com/brawlertui/bruiser.git", rev = "6c81fdb48b98dd7d6feff002a1b3b7c011790313" }
+bruiser = { package = "brawlertui-bruiser", version = "0.1.0" }
 
 [[example]]
 name = "showcase"
