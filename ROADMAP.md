@@ -59,9 +59,9 @@ The first release, [published on crates.io](https://crates.io/crates/brawlertui-
 - [x] The [API documentation](https://docs.rs/brawlertui-brawl/0.1.0/brawl/) is on docs.rs
 - [x] Annotated tag `v0.1.0` on that commit
 
-## Data visualisation (0.1.1 slice — in review)
+## Release 0.1.1
 
-Additive widgets built on Brawl 0.1.x with zero breaking changes to `Theme` or existing widgets, zero new dependencies, and preserved Rust 1.85.0 compatibility:
+[Published on crates.io](https://crates.io/crates/brawlertui-brawl/0.1.1) as `brawlertui-brawl` on 1 January 2027. Additive data-visualisation widgets built on Brawl 0.1.x with zero breaking changes to `Theme` or existing widgets, zero new dependencies, and preserved Rust 1.85.0 compatibility:
 
 - [x] Standalone `DataPalette` (`TERMINAL`, `WORKSTATION`, `TOKYO_NIGHT`, `CATPPUCCIN_LATTE`, plus arbitrary application-defined colours, consistent background overrides, and `.with_theme(&theme)` integration; `THEMES.md` updated to attribute the data palettes)
 - [x] General-purpose `TimeSeriesChart` (`ChartMode::Line`, `ChartMode::Area`, `ChartMode::Mirrored`) and `Series`, decoupled from metric collection and history storage
@@ -83,7 +83,13 @@ Checked on 1 January 2027, on Arch Linux, against both `brawlertui-bruiser` 0.1.
   - Large 100,000 pts × 2 series, Area (200×50): **2.02 ms/frame** (min 2.01, max 2.10)
   - Large 100,000 pts × 2 series, Mirrored (200×50): **1.87 ms/frame** (min 1.86, max 2.11)
 
-Not merged, tagged, or published; ready for Claude's targeted follow-up review and explicit approval from Finn.
+Publication and verification:
+
+- [x] Finn's approval, every check repeated on merged `main`, then `cargo publish --locked` from commit `eed0cfa6da695c481be93673be524180b6b8bf6d` ([PR #6](https://github.com/brawlertui/brawl/pull/6))
+- [x] Annotated tag `v0.1.1` on that commit
+- [x] The published package matches the commit. Its SHA-256 checksum is `e61771efa5ebd6e0b1faa46ce3b6b732f02a8611891b5b4e7051936c529c81b9` (owner: `sfinneganx`)
+- [x] A fresh consumer project using `brawlertui-brawl = "=0.1.1"` and `brawlertui-bruiser = "0.1"` builds and passes its test on Rust 1.85.0 and 1.100.1, with a single `brawlertui-bruiser` in `cargo tree`
+- [x] The [API documentation](https://docs.rs/brawlertui-brawl/0.1.1/brawl/) is live on docs.rs
 
 ## Later
 
