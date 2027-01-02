@@ -2,7 +2,7 @@
 
 > **Active development has moved to [brawlertui/brawlertui](https://github.com/brawlertui/brawlertui).** Brawl remains an independent crate ([`brawlertui-brawl`](https://crates.io/crates/brawlertui-brawl) on crates.io); this repository, its tags (`v0.1.0`, `v0.1.1`) and published releases remain accessible.
 
-Widgets, components and themes for terminal apps, built on [Bruiser](https://github.com/brawlertui/bruiser).
+Widgets, components and themes for terminal apps, built on [Bruiser](https://github.com/brawlertui/brawlertui/tree/main/bruiser).
 
 Each widget is small, works on its own, and draws into a Bruiser buffer. Your application keeps the state and reads the keys. Combining Brawl with other BrawlerTUI projects is optional.
 
