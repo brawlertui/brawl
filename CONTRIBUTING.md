@@ -2,10 +2,7 @@
 
 Thank you for helping with Brawl.
 
-1. Read [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`ROADMAP.md`](ROADMAP.md).
-2. Keep the change small and focused.
-3. Run the local checks in [`AGENTS.md`](AGENTS.md).
-4. Open a pull request that says what changed and how it was checked.
+**Active development has moved to [brawlertui/brawlertui](https://github.com/brawlertui/brawlertui).** Please open pull requests there, and follow its [Brawl contributing guide](https://github.com/brawlertui/brawlertui/blob/main/brawl/CONTRIBUTING.md). This repository stays public for its history, tags and old links.
 
 ## What we ask
 

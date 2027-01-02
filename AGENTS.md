@@ -1,7 +1,6 @@
 # AGENTS.md
 
-GitHub is the engineering source of truth for this repository.
-[`ROADMAP.md`](ROADMAP.md) is the authoritative development plan. [`ARCHITECTURE.md`](ARCHITECTURE.md) explains the design.
+**Active development has moved to [brawlertui/brawlertui](https://github.com/brawlertui/brawlertui).** Work on Brawl there, following its [roadmap](https://github.com/brawlertui/brawlertui/blob/main/ROADMAP.md) and [instructions](https://github.com/brawlertui/brawlertui/blob/main/brawl/AGENTS.md). This repository stays public for its history, tags and old links. Do not start new work here. What follows describes the code kept here; [`ARCHITECTURE.md`](ARCHITECTURE.md) explains its design.
 
 ## This product
 
